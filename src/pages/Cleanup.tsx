@@ -8,6 +8,8 @@ import { useJob, useNav, useScope } from "../App";
 import ScopePicker from "../components/ScopePicker";
 import CopyFolders from "../components/CopyFolders";
 import Damaged from "../components/Damaged";
+import CleanupFlow from "../components/CleanupFlow";
+import FolderPairs from "../components/FolderPairs";
 import Triage from "../components/Triage";
 
 type Tier = "safe" | "quick" | "check";
@@ -62,6 +64,7 @@ export default function Cleanup() {
   }, []);
   const [triage, setTriage] = useState<{ kind: TriageKind; variant?: "safe" | "edited"; title: string } | null>(null);
   const [damaged, setDamaged] = useState(false);
+  const [pairsOpen, setPairsOpen] = useState(false);
 
   const { scope } = useScope();
   const scopeKey = scope ? `${scope.volume_id}:${scope.dir}` : "all";
@@ -207,6 +210,12 @@ export default function Cleanup() {
       <ScopePicker note="이 범위 안의 파일만 지우거나 옮깁니다. 범위 밖의 같은 사진은 남는 쪽입니다" />
       {err && <div className="alert bad">{err}</div>}
 
+      <CleanupFlow
+        onReviewDamaged={() => setDamaged(true)}
+        onPairs={() => setPairsOpen(true)}
+        onBursts={() => setTriage({ kind: "burst", title: "연사" })}
+      />
+
       {s && (
         <div className="cleanup-hero card">
           <div>
@@ -293,6 +302,7 @@ export default function Cleanup() {
         </p>
       )}
 
+      {pairsOpen && <FolderPairs onClose={() => { setPairsOpen(false); load(); }} />}
       {damaged && <Damaged onClose={() => { setDamaged(false); load(); }} />}
       {triage && <Triage kind={triage.kind} variant={triage.variant} title={triage.title} onClose={() => { setTriage(null); load(); }} />}
     </div>

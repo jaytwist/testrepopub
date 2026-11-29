@@ -774,3 +774,28 @@ figure.clickable { cursor: zoom-in; }
 .copies-of { width: min(860px, 94vw); max-height: 80vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .copies-of-row { display: flex; align-items: center; gap: 8px; }
 .copies-of-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+
+/* 「쉬운 것부터」 */
+.cleanup-flow { margin-bottom: 14px; }
+.cleanup-flow h2 { margin: 0; }
+.flow-steps { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.flow-step { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.flow-step.done { opacity: 0.65; }
+.flow-num { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.flow-step.done .flow-num { background: var(--ok, #2f855a); }
+.flow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.flow-title { font-weight: 700; }
+.flow-body .row, .pair .row, .pair-side .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.pairs { overflow: auto; }
+.pair { display: flex; flex-direction: column; gap: 10px; }
+.pair-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pair-head .grow { flex: 1; }
+.pair-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair-side { border: 2px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pair-side.a { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.pair-label { font-weight: 800; font-size: 18px; }
+.pair-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.pair-sample { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; }
+.pair-sample img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: #1b1b1f; }
+.pairs-foot { position: sticky; bottom: -14px; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.pairs-list { max-height: 110px; overflow: auto; }

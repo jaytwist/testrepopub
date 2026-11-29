@@ -1542,3 +1542,239 @@ fn sweep(dir: &Path, twin_dir: &Path, purge: bool, stay: &HashSet<PathBuf>, only
     }
     let _ = fs::remove_dir(dir);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Folder pairs: one decision at a time (「쉬운 것부터」)
+// ---------------------------------------------------------------------------------------------
+
+/// Two folders that hold (almost) the same photos, for the user to keep one of them.
+#[derive(Clone, Debug, Serialize)]
+pub struct FolderPair {
+    pub key: String,
+    /// The one suggested to stay, and the other.
+    pub a: FolderInfo,
+    pub b: FolderInfo,
+    /// Identical folders (100 %).
+    pub exact: bool,
+    /// Same photos over the files of the bigger of the two.
+    pub ratio: f64,
+    pub shared: u64,
+    pub only_a: u64,
+    pub only_b: u64,
+    /// Same name and place, other content (one of them damaged or edited).
+    pub differs: u64,
+    /// What goes when b is removed (the shared files).
+    pub gain_bytes: i64,
+    pub sample: Vec<i64>,
+    /// The state of both folders when listed (their files): a decision made on it is carried
+    /// out only if they are still so.
+    pub state: String,
+}
+
+/// The files (live, indexed) under a folder, everything below included.
+fn files_under(conn: &Connection, f: &FolderRef) -> Result<Vec<i64>> {
+    let dir = f.rel_dir.replace('\\', "/").trim_matches('/').to_string();
+    let mut st = conn.prepare_cached(
+        "SELECT id FROM files WHERE volume_id = ?1 AND missing = 0 AND quarantined = 0
+           AND (?2 = '' OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/') ORDER BY id",
+    )?;
+    let v = st.query_map(params![f.volume_id, dir], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}
+
+/// A short fingerprint of what two folders hold now.
+pub fn folders_state(conn: &Connection, a: &FolderRef, b: &FolderRef) -> Result<String> {
+    let mut h = blake3::Hasher::new();
+    for f in [a, b] {
+        for id in files_under(conn, f)? {
+            h.update(&id.to_le_bytes());
+        }
+        h.update(b"|");
+    }
+    Ok(h.finalize().to_hex()[..16].to_string())
+}
+
+fn fref(i: &FolderInfo) -> FolderRef {
+    FolderRef { volume_id: i.volume_id, rel_dir: i.rel_dir.clone() }
+}
+
+/// The sets of `found` as pairs, the biggest gain first. Folders marked "always keep" are never
+/// the one offered to go.
+pub fn pairs(conn: &Connection, found: &Found) -> Result<Vec<FolderPair>> {
+    let mut out = Vec::new();
+    let key = |a: &FolderInfo, b: &FolderInfo| format!("{}:{}|{}:{}", a.volume_id, a.rel_dir, b.volume_id, b.rel_dir);
+    for s in &found.sets {
+        for c in s.copies.iter().filter(|c| !c.keep_rule) {
+            out.push(FolderPair {
+                key: key(&s.keep, c),
+                a: s.keep.clone(),
+                b: c.clone(),
+                exact: true,
+                ratio: 1.0,
+                shared: s.files,
+                only_a: 0,
+                only_b: 0,
+                differs: 0,
+                gain_bytes: s.bytes,
+                sample: s.sample.clone(),
+                state: folders_state(conn, &fref(&s.keep), &fref(c))?,
+            });
+        }
+    }
+    for n in &found.near {
+        for o in n.others.iter().filter(|o| !o.info.keep_rule) {
+            out.push(FolderPair {
+                key: key(&n.base, &o.info),
+                a: n.base.clone(),
+                b: o.info.clone(),
+                exact: false,
+                ratio: o.ratio,
+                shared: o.shared,
+                only_a: o.only_base,
+                only_b: o.only_here,
+                differs: o.differs,
+                gain_bytes: o.shared_bytes,
+                sample: n.sample.clone(),
+                state: folders_state(conn, &fref(&n.base), &fref(&o.info))?,
+            });
+        }
+    }
+    out.sort_by(|x, y| y.gain_bytes.cmp(&x.gain_bytes).then_with(|| x.key.cmp(&y.key)));
+    Ok(out)
+}
+
+/// The user's choice for one pair: `keep` stays, `drop` goes. `state` is the pair's state when
+/// it was shown.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PairDecision {
+    pub key: String,
+    pub keep: FolderRef,
+    pub drop: FolderRef,
+    pub state: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct PairsReport {
+    /// What the removal did (the shared files of each dropped folder).
+    pub removed: FolderRemoveReport,
+    /// Files only the dropped folder had, moved into the folder that stays.
+    pub merged: u64,
+    pub merge_batch: String,
+    /// Pairs not carried out: one of the folders changed since (files deleted, added or moved in
+    /// the file manager) — to look at again.
+    pub changed: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Look at the folders again (the user may have changed them in the file manager), then carry
+/// out the decisions whose folders are as they were: the shared files of each dropped folder go
+/// (compared with the folder that stays first), and with `merge_unique` what only it had moves
+/// into the folder that stays — no photo is lost. A new file put in the dropped folder since is
+/// never touched.
+pub fn resolve_pairs(db: &Db, decisions: &[PairDecision], merge_unique: bool, scan: &crate::scanner::ScanOptions, stop: &StopFlag, progress: ProgressFn) -> Result<PairsReport> {
+    let conn = db.conn()?;
+    volumes::refresh(&conn)?;
+    let mut rep = PairsReport::default();
+    // 1. Both folders of every decision, looked at again.
+    let abs = |f: &FolderRef| -> Option<PathBuf> {
+        let mount: String = conn.query_row("SELECT mount FROM volumes WHERE id = ?", [f.volume_id], |r| r.get(0)).ok()?;
+        Some(volumes::join_rel(Path::new(&mount), &f.rel_dir))
+    };
+    let mut seen: HashSet<(i64, String)> = HashSet::new();
+    for d in decisions {
+        for f in [&d.keep, &d.drop] {
+            if !seen.insert((f.volume_id, f.rel_dir.clone())) {
+                continue;
+            }
+            if let Some(p) = abs(f) {
+                if let Ok(Some((sid, sub))) = crate::scanner::locate(&conn, &p) {
+                    if let Err(e) = crate::scanner::scan_scope(db, sid, Some(&sub), scan, stop, progress) {
+                        rep.errors.push(format!("{}: {e}", p.display()));
+                    }
+                }
+            }
+        }
+    }
+    // 2. Only decisions whose folders are as they were when shown.
+    let mut go: Vec<&PairDecision> = Vec::new();
+    for d in decisions {
+        if folders_state(&conn, &d.keep, &d.drop)? == d.state {
+            go.push(d);
+        } else {
+            rep.changed.push(d.key.clone());
+        }
+    }
+    if go.is_empty() {
+        return Ok(rep);
+    }
+    // What only each dropped folder has, before anything goes (the ids, so a file added later
+    // is not taken along).
+    let before: HashMap<String, Vec<i64>> = go.iter().map(|d| Ok((d.key.clone(), files_under(&conn, &d.drop)?))).collect::<Result<_>>()?;
+    let picks: Vec<Pick> = go.iter().map(|d| Pick { keep: d.keep.clone(), copy: d.drop.clone(), partial: true }).collect();
+    rep.removed = remove_with(db, &picks, &RemoveOptions { purge: false, quick: false }, stop, progress)?;
+    if !merge_unique || stop.is_stopped() {
+        return Ok(rep);
+    }
+    // 3. What is left of each dropped folder (photos only it had) into the folder that stays,
+    //    at the same place below it.
+    let batch = journal::new_batch(&conn, "organize", "거의 같은 폴더: 한쪽에만 있던 사진을 남는 폴더로 합침")?;
+    for d in &go {
+        let (Some(keep_abs), Some(drop_abs)) = (abs(&d.keep), abs(&d.drop)) else { continue };
+        let ids = &before[&d.key];
+        for id in ids {
+            let Some(f) = db::get_file(&conn, *id)?.filter(|f| !f.missing && !f.quarantined && f.online) else { continue };
+            let src = f.abs_path();
+            if !src.is_file() {
+                continue;
+            }
+            let below = src.strip_prefix(&drop_abs).map(Path::to_path_buf).unwrap_or_else(|_| PathBuf::from(&f.name));
+            let mut dst = keep_abs.join(&below);
+            // Never over another file: "name (2).jpg".
+            let mut n = 2;
+            while dst.exists() {
+                let stem = below.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let ext = below.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
+                dst = keep_abs.join(below.parent().unwrap_or(Path::new(""))).join(format!("{stem} ({n}){ext}"));
+                n += 1;
+            }
+            if let Some(p) = dst.parent() {
+                fs::create_dir_all(p)?;
+            }
+            let mount: String = conn.query_row("SELECT mount FROM volumes WHERE id = ?", [d.keep.volume_id], |r| r.get(0))?;
+            let rel = volumes::rel_of(Path::new(&mount), &dst)?;
+            match journal::move_indexed(&conn, &batch, &f, &dst, d.keep.volume_id, &rel) {
+                Ok(()) => rep.merged += 1,
+                Err(e) => {
+                    if rep.errors.len() < 100 {
+                        rep.errors.push(format!("{}: {e}", src.display()));
+                    }
+                }
+            }
+        }
+        if drop_abs.is_dir() {
+            remove_empty_tree(&drop_abs);
+        }
+    }
+    journal::finish_batch(&conn, &batch)?;
+    if rep.merged == 0 {
+        conn.execute("DELETE FROM batches WHERE id = ? AND op_count = 0", [&batch])?;
+    } else {
+        rep.merge_batch = batch;
+    }
+    Ok(rep)
+}
+
+/// Remove the folders under `dir` (and `dir`) that hold nothing, deepest first.
+fn remove_empty_tree(dir: &Path) -> bool {
+    let Ok(rd) = fs::read_dir(dir) else { return false };
+    let mut empty = true;
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            empty &= remove_empty_tree(&p);
+        } else {
+            empty = false;
+        }
+    }
+    empty && fs::remove_dir(dir).is_ok()
+}

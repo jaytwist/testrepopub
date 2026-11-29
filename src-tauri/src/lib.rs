@@ -628,7 +628,61 @@ fn start_damage_check(app: AppHandle, state: State<AppState>) -> CmdResult<()> {
 #[tauri::command(async)]
 fn burst_extra_ids(state: State<AppState>) -> CmdResult<Vec<i64>> {
     let conn = state.db.conn().map_err(err)?;
-    media_core::cleanup::burst_extra_ids(&conn).map_err(err)
+    let scope = media_core::db::Scope::load(&conn).map_err(err)?;
+    media_core::cleanup::burst_extra_ids_in(&conn, scope.as_ref()).map_err(err)
+}
+
+/// How ready the index is to find what is double (inside the work scope).
+#[tauri::command(async)]
+fn cleanup_readiness(state: State<AppState>) -> CmdResult<media_core::cleanup::Readiness> {
+    let conn = state.db.conn().map_err(err)?;
+    let scope = media_core::db::Scope::load(&conn).map_err(err)?;
+    media_core::cleanup::readiness(&conn, scope.as_ref()).map_err(err)
+}
+
+#[tauri::command(async)]
+fn damaged_summary(state: State<AppState>) -> CmdResult<media_core::damage::DamagedSummary> {
+    let conn = state.db.conn().map_err(err)?;
+    let scope = media_core::db::Scope::load(&conn).map_err(err)?;
+    media_core::damage::summary_in(&conn, scope.as_ref()).map_err(err)
+}
+
+/// Delete for good every damaged file of the scope (with `alone`, also those with no copy
+/// found elsewhere). The user asked for it, after the confirmation.
+#[tauri::command(async)]
+fn start_delete_all_damaged(app: AppHandle, state: State<AppState>, alone: bool) -> CmdResult<()> {
+    let conn = state.db.conn().map_err(err)?;
+    let scope = media_core::db::Scope::load(&conn).map_err(err)?;
+    let ids = media_core::damage::all_ids_in(&conn, scope.as_ref(), alone).map_err(err)?;
+    if ids.is_empty() {
+        return Err("지울 깨진 파일이 없습니다".into());
+    }
+    spawn_job(&app, &state, "delete:damaged", move |st, progress| media_core::damage::delete_in(&st.db, &ids, scope.as_ref(), &st.stop, progress))
+}
+
+/// Folders that are (almost) the same, as pairs to decide one at a time (inside the scope).
+#[tauri::command(async)]
+fn folder_pairs(state: State<'_, AppState>, near: Option<f64>) -> CmdResult<Vec<media_core::folders::FolderPair>> {
+    let near = near.unwrap_or(0.90);
+    let gen = state.data_gen.load(std::sync::atomic::Ordering::Relaxed);
+    let found = state.folders_cache.get(gen, near, || media_core::folders::find_with(&state.db.conn()?, near)).map_err(err)?;
+    let conn = state.db.conn().map_err(err)?;
+    let scope = media_core::db::Scope::load(&conn).map_err(err)?;
+    media_core::folders::pairs(&conn, &media_core::folders::in_scope(found, scope.as_ref())).map_err(err)
+}
+
+/// Carry out the user's pair decisions (folders looked at again first; changed ones are left).
+#[tauri::command(async)]
+fn start_resolve_pairs(app: AppHandle, state: State<AppState>, decisions: Vec<media_core::folders::PairDecision>, merge_unique: bool) -> CmdResult<()> {
+    if decisions.is_empty() {
+        return Err("결정한 폴더가 없습니다".into());
+    }
+    spawn_job(&app, &state, "cleanup:pairs", move |st, progress| {
+        let scan = userfiles::load_options(&st.db.conn()?)?;
+        let r = media_core::folders::resolve_pairs(&st.db, &decisions, merge_unique, &scan, &st.stop, progress)?;
+        st.plans.locked().clear();
+        Ok(r)
+    })
 }
 
 /// "Keep": never suggest these files for `kind` again.
@@ -1919,6 +1973,11 @@ pub fn run() {
             triage_commit,
             diagnostics,
             start_damage_check,
+            cleanup_readiness,
+            damaged_summary,
+            start_delete_all_damaged,
+            folder_pairs,
+            start_resolve_pairs,
             get_work_scope,
             set_work_scope,
             scope_for_path,

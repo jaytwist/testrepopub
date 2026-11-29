@@ -382,6 +382,13 @@ export const api = {
   answerPeoplePair: (a: number, b: number, same: boolean) => invoke<void>("answer_people_pair", { a, b, same }),
   clearFaceData: () => invoke<void>("clear_face_data"),
   burstExtraIds: () => invoke<number[]>("burst_extra_ids"),
+  /** How ready the index is to find what is double (inside the work scope). */
+  cleanupReadiness: () => invoke<Readiness>("cleanup_readiness"),
+  damagedSummary: () => invoke<DamagedSummary>("damaged_summary"),
+  /** Delete for good every damaged file of the scope; with `alone`, also those with no copy found. */
+  startDeleteAllDamaged: (alone: boolean) => invoke<void>("start_delete_all_damaged", { alone }),
+  folderPairs: (near = 0.9) => invoke<FolderPair[]>("folder_pairs", { near }),
+  startResolvePairs: (decisions: PairDecision[], mergeUnique: boolean) => invoke<void>("start_resolve_pairs", { decisions, mergeUnique }),
   dismiss: (ids: number[], kind: string) => invoke<number>("dismiss", { ids, kind }),
   undismiss: (ids: number[], kind: string) => invoke<number>("undismiss", { ids, kind }),
   analysisStatus: () => invoke<LaneStatus>("analysis_status"),
@@ -644,3 +651,12 @@ export interface DamagedDeleteReport { batch_id: string; deleted: number; bytes:
 /** Where the user works now: one drive (dir "") or one folder with everything below it. */
 export interface Scope { volume_id: number; dir: string }
 export interface DirCount { dir: string; files: number; bytes: number }
+
+export interface Readiness { files: number; unfingerprinted: number; photos: number; unanalyzed: number; damage_unchecked: number }
+export interface DamagedSummary { total: number; bytes: number; with_copy: number; with_copy_bytes: number; alone: number; alone_bytes: number; unchecked: number }
+export interface FolderPair {
+  key: string; a: CopyFolderInfo; b: CopyFolderInfo; exact: boolean; ratio: number;
+  shared: number; only_a: number; only_b: number; differs: number; gain_bytes: number; sample: number[]; state: string;
+}
+export interface PairDecision { key: string; keep: { volume_id: number; rel_dir: string }; drop: { volume_id: number; rel_dir: string }; state: string }
+export interface PairsReport { removed: { files: number; bytes: number; skipped: number; skipped_why: string[]; batch_id: string }; merged: number; merge_batch: string; changed: string[]; errors: string[] }

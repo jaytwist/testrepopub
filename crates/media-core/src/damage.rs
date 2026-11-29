@@ -499,3 +499,56 @@ pub fn delete_in(db: &Db, ids: &[i64], scope: Option<&crate::db::Scope>, stop: &
     }
     Ok(rep)
 }
+
+/// What the damaged list of a scope holds: all of it, and split by whether a copy of the same
+/// photo exists elsewhere (most likely a good one).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct DamagedSummary {
+    pub total: i64,
+    pub bytes: i64,
+    pub with_copy: i64,
+    pub with_copy_bytes: i64,
+    pub alone: i64,
+    pub alone_bytes: i64,
+    /// Analysed files not looked at for damage yet (on connected drives).
+    pub unchecked: i64,
+}
+
+pub fn summary_in(conn: &Connection, scope: Option<&crate::db::Scope>) -> Result<DamagedSummary> {
+    adopt_unreadable(conn)?;
+    let inside = crate::db::and_scope(scope, "f");
+    let other = "EXISTS (SELECT 1 FROM files g WHERE COALESCE(g.prehash, g.hash) = COALESCE(f.prehash, f.hash) AND g.id != f.id AND g.missing = 0 AND g.quarantined = 0
+                   AND NOT EXISTS (SELECT 1 FROM suggestions x WHERE x.file_id = g.id AND x.kind = 'damaged'))";
+    let (total, bytes, with_copy, with_copy_bytes): (i64, i64, i64, i64) = conn.query_row(
+        &format!(
+            "SELECT COUNT(*), COALESCE(SUM(f.size), 0), COALESCE(SUM({other}), 0), COALESCE(SUM(CASE WHEN {other} THEN f.size ELSE 0 END), 0)
+             FROM files f JOIN suggestions s ON s.file_id = f.id AND s.kind = 'damaged' WHERE {LISTED}{inside}"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    let unchecked: i64 = conn.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM analysis a JOIN files f ON f.id = a.file_id JOIN volumes v ON v.id = f.volume_id
+             WHERE a.damage_checked = 0 AND f.missing = 0 AND f.quarantined = 0 AND v.online = 1{inside}"
+        ),
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(DamagedSummary { total, bytes, with_copy, with_copy_bytes, alone: total - with_copy, alone_bytes: bytes - with_copy_bytes, unchecked })
+}
+
+/// Every damaged file of the scope, for 「모두 지우기」: with `alone`, also those of which no
+/// other copy was found.
+pub fn all_ids_in(conn: &Connection, scope: Option<&crate::db::Scope>, alone: bool) -> Result<Vec<i64>> {
+    let inside = crate::db::and_scope(scope, "f");
+    let only_with_copy = if alone {
+        String::new()
+    } else {
+        " AND EXISTS (SELECT 1 FROM files g WHERE COALESCE(g.prehash, g.hash) = COALESCE(f.prehash, f.hash) AND g.id != f.id AND g.missing = 0 AND g.quarantined = 0
+               AND NOT EXISTS (SELECT 1 FROM suggestions x WHERE x.file_id = g.id AND x.kind = 'damaged'))".to_string()
+    };
+    let mut st = conn.prepare(&format!("SELECT f.id FROM files f JOIN suggestions s ON s.file_id = f.id AND s.kind = 'damaged' WHERE {LISTED}{inside}{only_with_copy}"))?;
+    let v = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}

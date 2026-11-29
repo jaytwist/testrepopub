@@ -291,11 +291,18 @@ pub fn summary_in(conn: &Connection, scope: Option<&crate::db::Scope>) -> Result
 
 /// Ids of burst shots that are not the best one (to pre-select for review).
 pub fn burst_extra_ids(conn: &Connection) -> Result<Vec<i64>> {
-    let mut st = conn.prepare(
+    burst_extra_ids_in(conn, None)
+}
+
+/// The extra shots of bursts (all but the best one) inside the work scope.
+pub fn burst_extra_ids_in(conn: &Connection, scope: Option<&crate::db::Scope>) -> Result<Vec<i64>> {
+    let mut st = conn.prepare(&format!(
         "SELECT b.file_id FROM bursts b JOIN files f ON f.id = b.file_id
-         WHERE b.rank > 0 AND f.missing = 0 AND f.quarantined = 0
-           AND NOT EXISTS (SELECT 1 FROM dismissals d WHERE d.file_id = f.id AND d.kind = 'burst_extra')",
-    )?;
+         WHERE b.rank > 0 AND f.missing = 0 AND f.quarantined = 0{}
+           AND NOT EXISTS (SELECT 1 FROM dismissals d WHERE d.file_id = f.id AND d.kind = 'burst_extra')
+         ORDER BY b.burst_id, b.rank",
+        crate::db::and_scope(scope, "f")
+    ))?;
     let rows = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
     Ok(rows)
 }
@@ -331,4 +338,38 @@ pub fn reasons(conn: &Connection, file_id: i64) -> Result<Vec<(String, String)>>
     )?;
     let rows = st.query_map([file_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
+}
+
+/// How ready the index is to find what is double, inside the scope: files whose fingerprint is
+/// not read yet (and another file has their size, so they may be copies), photos not analysed
+/// yet (no look, no burst, no damage check), analysed files not checked for damage.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Readiness {
+    pub files: i64,
+    pub unfingerprinted: i64,
+    pub photos: i64,
+    pub unanalyzed: i64,
+    pub damage_unchecked: i64,
+}
+
+pub fn readiness(conn: &Connection, scope: Option<&crate::db::Scope>) -> Result<Readiness> {
+    let inside = crate::db::and_scope(scope, "f");
+    let live = format!("f.missing = 0 AND f.quarantined = 0{inside}");
+    let (files, unfingerprinted, photos, unanalyzed): (i64, i64, i64, i64) = conn.query_row(
+        &format!(
+            "SELECT COUNT(*),
+                    COALESCE(SUM(f.prehash IS NULL AND f.hash IS NULL AND EXISTS (SELECT 1 FROM files g WHERE g.size = f.size AND g.id != f.id AND g.missing = 0)), 0),
+                    COALESCE(SUM(f.kind = 'photo'), 0),
+                    COALESCE(SUM(f.kind = 'photo' AND NOT EXISTS (SELECT 1 FROM analysis a WHERE a.file_id = f.id)), 0)
+             FROM files f WHERE {live}"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    let damage_unchecked: i64 = conn.query_row(
+        &format!("SELECT COUNT(*) FROM analysis a JOIN files f ON f.id = a.file_id JOIN volumes v ON v.id = f.volume_id WHERE a.damage_checked = 0 AND v.online = 1 AND {live}"),
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(Readiness { files, unfingerprinted, photos, unanalyzed, damage_unchecked })
 }
