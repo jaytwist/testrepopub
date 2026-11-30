@@ -1,0 +1,16 @@
+[package]
+name = "vas-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Visual Asset Studio: the portable folder inventory (.vas) — profiles, validation and merge rules"
+
+[dependencies]
+blake3 = "1.8.7"
+chrono = "0.4.45"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+uuid = { version = "1.29.0", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

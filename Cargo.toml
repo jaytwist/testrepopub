@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/media-core", "src-tauri"]
+members = ["crates/media-core", "crates/vas-core", "crates/vas-cli", "src-tauri"]
 
 [workspace.package]
 version = "0.2.0"

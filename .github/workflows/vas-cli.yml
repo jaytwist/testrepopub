@@ -1,0 +1,82 @@
+# The image-classification toolkit (vas): tests on Linux and on Windows (real NTFS, Unicode
+# paths), and the Windows executable as a downloadable artifact. Nothing is published.
+name: vas-cli
+
+on:
+  push:
+    paths:
+      - "crates/vas-core/**"
+      - "crates/vas-cli/**"
+      - "taxonomy/**"
+      - ".claude/skills/classify-images/**"
+      - "docs/VAS_TOOLKIT.md"
+      - ".github/workflows/vas-cli.yml"
+      - "Cargo.lock"
+  pull_request:
+    paths:
+      - "crates/vas-core/**"
+      - "crates/vas-cli/**"
+      - "taxonomy/**"
+      - ".github/workflows/vas-cli.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: swatinem/rust-cache@v2
+      - run: cargo test -p vas-core -p vas-cli
+      - run: cargo clippy -p vas-core -p vas-cli --all-targets -- -D clippy::correctness -D clippy::suspicious
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Tests on Windows
+        run: cargo test -p vas-core -p vas-cli --no-fail-fast
+      - name: Build vas.exe
+        run: cargo build -p vas-cli --release --locked
+      - name: Smoke test the executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vas = "target/release/vas.exe"
+          & $vas --version
+          & $vas profiles
+          # Published BLAKE3 hash of the empty input.
+          $dir = Join-Path $env:RUNNER_TEMP "수지 테스트 ’폴더"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          New-Item -ItemType File -Force (Join-Path $dir "empty.jpg") | Out-Null
+          Set-Content -NoNewline -Path (Join-Path $dir "사진 01.png") -Value "synthetic"
+          $h = (& $vas hash (Join-Path $dir "empty.jpg")).Split(" ")[0]
+          if ($h -ne "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262") { throw "unexpected BLAKE3: $h" }
+          & $vas init $dir --profile character
+          & $vas scan $dir
+          & $vas plan $dir --dry-run
+          & $vas validate $dir
+          if ($LASTEXITCODE -ne 0) { throw "validate failed" }
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist-vas"
+          New-Item -ItemType Directory -Force "$out/skill/classify-images", "$out/taxonomy" | Out-Null
+          Copy-Item target/release/vas.exe $out/
+          Copy-Item .claude/skills/classify-images/SKILL.md "$out/skill/classify-images/"
+          Copy-Item taxonomy/*.json "$out/taxonomy/"
+          Copy-Item docs/VAS_TOOLKIT.md $out/README.md
+          Get-FileHash -Algorithm SHA256 "$out/vas.exe" | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vas-windows-x64
+          path: dist-vas/
+          if-no-files-found: error
+          retention-days: 30

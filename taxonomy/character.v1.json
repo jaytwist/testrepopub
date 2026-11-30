@@ -1,0 +1,356 @@
+{
+  "format": "vas-profile/1",
+  "id": "character",
+  "version": "1.0.0",
+  "label": { "en": "Character / Portrait", "ko": "인물 / 캐릭터" },
+  "description": {
+    "en": "Framing, orientation, expression, pose and appearance of a person or character. Directions are from the viewer's perspective in the displayed image.",
+    "ko": "사람이나 캐릭터의 구도, 방향, 표정, 자세, 외모입니다. 방향은 화면을 보는 사람 기준입니다."
+  },
+  "applies_when": "A person or a human-like character is a main subject of the image. Not for crowds in the background, and not for landscapes with tiny distant figures.",
+  "tier_status": "provisional",
+  "fields": [
+    {
+      "id": "framing",
+      "label": { "en": "Framing", "ko": "프레이밍" },
+      "type": "enum", "tier": "core", "ordered": true,
+      "guidance": "How much of the main subject is in frame. Multi-panel sheets: not_applicable.",
+      "values": [
+        { "id": "extreme_close_up", "label": { "en": "Extreme close-up", "ko": "초근접" }, "guidance": "Part of the face or a detail." },
+        { "id": "head_only", "label": { "en": "Head only", "ko": "얼굴만" }, "guidance": "Head without meaningful shoulders." },
+        { "id": "close_up", "label": { "en": "Close-up", "ko": "클로즈업" }, "guidance": "Head and shoulders." },
+        { "id": "medium_close_up", "label": { "en": "Medium close-up", "ko": "가슴 위" }, "guidance": "Chest up." },
+        { "id": "medium_shot", "label": { "en": "Medium shot", "ko": "허리 위" }, "guidance": "Waist up." },
+        { "id": "cowboy_shot", "label": { "en": "Cowboy shot", "ko": "허벅지 위" }, "guidance": "Mid-thigh up." },
+        { "id": "medium_full_shot", "label": { "en": "Medium full shot", "ko": "무릎 위" }, "guidance": "Knees up." },
+        { "id": "full_body", "label": { "en": "Full body", "ko": "전신" }, "guidance": "Head to feet." },
+        { "id": "wide_shot", "label": { "en": "Wide shot", "ko": "원경" }, "guidance": "Environment dominates; subject small." }
+      ]
+    },
+    {
+      "id": "face_orientation",
+      "label": { "en": "Face direction", "ko": "얼굴 방향" },
+      "type": "enum", "tier": "core", "ordered": true,
+      "guidance": "Where the nose points IN THE IMAGE, from the viewer's side. three_quarter_left = the face is turned toward the left edge of the picture. Not the subject's own left. Mirrored selfies are classified as displayed.",
+      "values": [
+        { "id": "front", "label": { "en": "Front", "ko": "정면" } },
+        { "id": "three_quarter_left", "label": { "en": "3/4 toward left", "ko": "화면 왼쪽 3/4" } },
+        { "id": "profile_left", "label": { "en": "Profile toward left", "ko": "화면 왼쪽 옆모습" } },
+        { "id": "rear_three_quarter_left", "label": { "en": "Rear 3/4, left", "ko": "뒤 3/4 왼쪽" } },
+        { "id": "rear", "label": { "en": "From behind", "ko": "뒷모습" } },
+        { "id": "rear_three_quarter_right", "label": { "en": "Rear 3/4, right", "ko": "뒤 3/4 오른쪽" } },
+        { "id": "profile_right", "label": { "en": "Profile toward right", "ko": "화면 오른쪽 옆모습" } },
+        { "id": "three_quarter_right", "label": { "en": "3/4 toward right", "ko": "화면 오른쪽 3/4" } }
+      ]
+    },
+    {
+      "id": "body_orientation",
+      "label": { "en": "Body direction", "ko": "몸 방향" },
+      "type": "enum", "tier": "extended", "ordered": true,
+      "guidance": "Where the front of the torso points in the image, viewer's perspective. Use twisted when shoulders and hips clearly point different ways.",
+      "values": [
+        { "id": "front", "label": { "en": "Front", "ko": "정면" } },
+        { "id": "three_quarter_left", "label": { "en": "3/4 toward left", "ko": "화면 왼쪽 3/4" } },
+        { "id": "profile_left", "label": { "en": "Profile toward left", "ko": "화면 왼쪽 옆" } },
+        { "id": "rear_three_quarter_left", "label": { "en": "Rear 3/4, left", "ko": "뒤 3/4 왼쪽" } },
+        { "id": "rear", "label": { "en": "From behind", "ko": "뒷모습" } },
+        { "id": "rear_three_quarter_right", "label": { "en": "Rear 3/4, right", "ko": "뒤 3/4 오른쪽" } },
+        { "id": "profile_right", "label": { "en": "Profile toward right", "ko": "화면 오른쪽 옆" } },
+        { "id": "three_quarter_right", "label": { "en": "3/4 toward right", "ko": "화면 오른쪽 3/4" } },
+        { "id": "twisted", "label": { "en": "Twisted", "ko": "비틀린 자세" } }
+      ]
+    },
+    {
+      "id": "camera_elevation",
+      "label": { "en": "Camera angle", "ko": "카메라 높이" },
+      "type": "enum", "tier": "core", "ordered": true,
+      "guidance": "Camera height relative to the subject's eyes. Looking over a shoulder is a pose, not a camera angle.",
+      "values": [
+        { "id": "overhead", "label": { "en": "Overhead", "ko": "바로 위" } },
+        { "id": "high_angle", "label": { "en": "High angle", "ko": "위에서" } },
+        { "id": "eye_level", "label": { "en": "Eye level", "ko": "눈높이" } },
+        { "id": "low_angle", "label": { "en": "Low angle", "ko": "아래에서" } },
+        { "id": "worm_eye", "label": { "en": "Worm's-eye", "ko": "바닥에서" } }
+      ]
+    },
+    {
+      "id": "camera_roll",
+      "label": { "en": "Camera tilt", "ko": "화면 기울기" },
+      "type": "enum", "tier": "extended",
+      "guidance": "Whether the frame itself is tilted (Dutch angle), not the head.",
+      "values": [
+        { "id": "level", "label": { "en": "Level", "ko": "수평" } },
+        { "id": "tilted_left", "label": { "en": "Tilted left", "ko": "왼쪽으로 기울어짐" } },
+        { "id": "tilted_right", "label": { "en": "Tilted right", "ko": "오른쪽으로 기울어짐" } }
+      ]
+    },
+    {
+      "id": "perspective",
+      "label": { "en": "Perspective", "ko": "시점" },
+      "type": "enum", "tier": "extended",
+      "values": [
+        { "id": "third_person", "label": { "en": "Third person", "ko": "관찰자 시점" } },
+        { "id": "selfie", "label": { "en": "Selfie", "ko": "셀카" }, "guidance": "Held at arm's length by the subject." },
+        { "id": "mirror", "label": { "en": "Mirror shot", "ko": "거울 셀카" } },
+        { "id": "first_person_pov", "label": { "en": "First-person view", "ko": "1인칭 시점" } }
+      ]
+    },
+    {
+      "id": "head_position",
+      "label": { "en": "Head position", "ko": "고개 자세" },
+      "type": "enum", "cardinality": "multi", "max_items": 2, "tier": "extended",
+      "guidance": "Tilt of the head itself, viewer's perspective. Combine at most two compatible values (e.g. tilted_left + chin_down).",
+      "values": [
+        { "id": "upright", "label": { "en": "Upright", "ko": "똑바로" } },
+        { "id": "tilted_left", "label": { "en": "Tilted toward left", "ko": "화면 왼쪽으로 갸웃" } },
+        { "id": "tilted_right", "label": { "en": "Tilted toward right", "ko": "화면 오른쪽으로 갸웃" } },
+        { "id": "chin_up", "label": { "en": "Chin up", "ko": "턱 들기" } },
+        { "id": "chin_down", "label": { "en": "Chin down", "ko": "턱 숙이기" } },
+        { "id": "looking_over_shoulder", "label": { "en": "Looking over shoulder", "ko": "어깨 너머로 보기" } }
+      ]
+    },
+    {
+      "id": "gaze",
+      "label": { "en": "Gaze", "ko": "시선" },
+      "type": "enum", "tier": "core",
+      "guidance": "Where the eyes look, viewer's perspective. Closed or hidden eyes: not_applicable.",
+      "values": [
+        { "id": "camera", "label": { "en": "At camera", "ko": "카메라" } },
+        { "id": "left", "label": { "en": "Toward left", "ko": "화면 왼쪽" } },
+        { "id": "right", "label": { "en": "Toward right", "ko": "화면 오른쪽" } },
+        { "id": "up", "label": { "en": "Up", "ko": "위" } },
+        { "id": "down", "label": { "en": "Down", "ko": "아래" } },
+        { "id": "at_object_or_person", "label": { "en": "At something in the scene", "ko": "장면 속 대상" } },
+        { "id": "distant", "label": { "en": "Into the distance", "ko": "먼 곳" } }
+      ]
+    },
+    {
+      "id": "eye_state",
+      "label": { "en": "Eyes", "ko": "눈 상태" },
+      "type": "enum", "tier": "extended",
+      "values": [
+        { "id": "open", "label": { "en": "Open", "ko": "뜸" } },
+        { "id": "partly_closed", "label": { "en": "Partly closed", "ko": "반쯤 감음" } },
+        { "id": "closed", "label": { "en": "Closed", "ko": "감음" } },
+        { "id": "winking", "label": { "en": "Winking", "ko": "윙크" } },
+        { "id": "obscured", "label": { "en": "Hidden (sunglasses, hair…)", "ko": "가려짐" } }
+      ]
+    },
+    {
+      "id": "expression_primary",
+      "label": { "en": "Expression", "ko": "표정" },
+      "type": "enum", "tier": "core",
+      "guidance": "The visible facial expression, not a claim about what the person feels.",
+      "values": [
+        { "id": "neutral", "label": { "en": "Neutral", "ko": "무표정" } },
+        { "id": "soft_smile", "label": { "en": "Soft smile", "ko": "옅은 미소" }, "guidance": "Closed or barely open lips." },
+        { "id": "bright_smile", "label": { "en": "Bright smile", "ko": "환한 미소" }, "guidance": "Teeth visible, cheeks raised." },
+        { "id": "laughing", "label": { "en": "Laughing", "ko": "웃음" } },
+        { "id": "smirk", "label": { "en": "Smirk", "ko": "한쪽 미소" } },
+        { "id": "pout", "label": { "en": "Pout", "ko": "삐죽" } },
+        { "id": "surprised", "label": { "en": "Surprised", "ko": "놀람" } },
+        { "id": "frown", "label": { "en": "Frown", "ko": "찡그림" } },
+        { "id": "serious", "label": { "en": "Serious", "ko": "진지함" } },
+        { "id": "sad_looking", "label": { "en": "Sad-looking", "ko": "슬퍼 보임" } },
+        { "id": "other", "label": { "en": "Other", "ko": "기타" } }
+      ]
+    },
+    {
+      "id": "expression_cues",
+      "label": { "en": "Expression cues", "ko": "표정 단서" },
+      "type": "enum", "cardinality": "multi", "max_items": 4, "tier": "extended",
+      "guidance": "Visible facial cues only.",
+      "values": [
+        { "id": "raised_eyebrows", "label": { "en": "Raised eyebrows", "ko": "눈썹 올림" } },
+        { "id": "furrowed_brow", "label": { "en": "Furrowed brow", "ko": "미간 찌푸림" } },
+        { "id": "open_mouth", "label": { "en": "Open mouth", "ko": "입 벌림" } },
+        { "id": "teeth_visible", "label": { "en": "Teeth visible", "ko": "치아 보임" } },
+        { "id": "cheeks_raised", "label": { "en": "Cheeks raised", "ko": "볼 올라감" } },
+        { "id": "tongue_out", "label": { "en": "Tongue out", "ko": "혀 내밈" } },
+        { "id": "lips_pressed", "label": { "en": "Lips pressed", "ko": "입술 다묾" } }
+      ]
+    },
+    {
+      "id": "expression_intensity",
+      "label": { "en": "Expression strength", "ko": "표정 강도" },
+      "type": "enum", "tier": "extended", "ordered": true,
+      "values": [
+        { "id": "subtle", "label": { "en": "Subtle", "ko": "약함" } },
+        { "id": "moderate", "label": { "en": "Moderate", "ko": "보통" } },
+        { "id": "strong", "label": { "en": "Strong", "ko": "강함" } }
+      ]
+    },
+    {
+      "id": "pose",
+      "label": { "en": "Pose", "ko": "자세" },
+      "type": "enum", "cardinality": "multi", "max_items": 2, "tier": "core",
+      "guidance": "Body posture. Use with framing: a close-up often cannot show the pose (unknown).",
+      "values": [
+        { "id": "standing", "label": { "en": "Standing", "ko": "서 있음" } },
+        { "id": "sitting", "label": { "en": "Sitting", "ko": "앉아 있음" } },
+        { "id": "lying", "label": { "en": "Lying", "ko": "누워 있음" } },
+        { "id": "kneeling", "label": { "en": "Kneeling", "ko": "무릎 꿇음" } },
+        { "id": "crouching", "label": { "en": "Crouching", "ko": "웅크림" } },
+        { "id": "leaning", "label": { "en": "Leaning", "ko": "기댐" } },
+        { "id": "walking", "label": { "en": "Walking", "ko": "걷는 중" } },
+        { "id": "in_motion", "label": { "en": "Other motion", "ko": "움직이는 중" } }
+      ]
+    },
+    {
+      "id": "actions",
+      "label": { "en": "Actions and gestures", "ko": "동작 / 제스처" },
+      "type": "enum", "cardinality": "multi", "max_items": 3, "tier": "extended",
+      "values": [
+        { "id": "waving", "label": { "en": "Waving", "ko": "손 흔들기" } },
+        { "id": "peace_sign", "label": { "en": "Peace sign", "ko": "브이" } },
+        { "id": "hand_on_face", "label": { "en": "Hand on face or chin", "ko": "얼굴에 손" } },
+        { "id": "hand_in_hair", "label": { "en": "Hand in hair", "ko": "머리 만지기" } },
+        { "id": "arms_crossed", "label": { "en": "Arms crossed", "ko": "팔짱" } },
+        { "id": "holding_object", "label": { "en": "Holding an object", "ko": "물건 들기" } },
+        { "id": "holding_phone", "label": { "en": "Holding a phone", "ko": "휴대폰 들기" } },
+        { "id": "drinking", "label": { "en": "Drinking", "ko": "마시기" } },
+        { "id": "eating", "label": { "en": "Eating", "ko": "먹기" } },
+        { "id": "reading_writing", "label": { "en": "Reading or writing", "ko": "읽기 / 쓰기" } },
+        { "id": "using_device", "label": { "en": "Using a device", "ko": "기기 사용" } },
+        { "id": "dancing", "label": { "en": "Dancing", "ko": "춤추기" } },
+        { "id": "pointing", "label": { "en": "Pointing", "ko": "가리키기" } },
+        { "id": "hugging_self", "label": { "en": "Hugging self", "ko": "자기 몸 감싸기" } }
+      ]
+    },
+    {
+      "id": "outfit",
+      "label": { "en": "Outfit style", "ko": "옷차림" },
+      "type": "enum", "tier": "core",
+      "guidance": "The overall style of what is visibly worn. Do not guess hidden clothing.",
+      "values": [
+        { "id": "casual", "label": { "en": "Casual", "ko": "캐주얼" } },
+        { "id": "smart_casual", "label": { "en": "Smart casual", "ko": "세미 캐주얼" } },
+        { "id": "business", "label": { "en": "Business", "ko": "비즈니스" } },
+        { "id": "formal", "label": { "en": "Formal / evening", "ko": "정장 / 드레스" } },
+        { "id": "sportswear", "label": { "en": "Sportswear", "ko": "운동복" } },
+        { "id": "loungewear", "label": { "en": "Loungewear / sleepwear", "ko": "실내복 / 잠옷" } },
+        { "id": "swimwear", "label": { "en": "Swimwear", "ko": "수영복" } },
+        { "id": "outerwear", "label": { "en": "Coat / outerwear", "ko": "외투" } },
+        { "id": "traditional", "label": { "en": "Traditional dress", "ko": "전통 의상" } },
+        { "id": "uniform_costume", "label": { "en": "Uniform / costume", "ko": "유니폼 / 코스튬" } },
+        { "id": "other", "label": { "en": "Other", "ko": "기타" } }
+      ]
+    },
+    {
+      "id": "garments",
+      "label": { "en": "Garments", "ko": "의류 종류" },
+      "type": "enum", "cardinality": "multi", "max_items": 5, "tier": "extended",
+      "values": [
+        { "id": "t_shirt", "label": { "en": "T-shirt", "ko": "티셔츠" } },
+        { "id": "shirt_blouse", "label": { "en": "Shirt / blouse", "ko": "셔츠 / 블라우스" } },
+        { "id": "knit_sweater", "label": { "en": "Knit / sweater", "ko": "니트 / 스웨터" } },
+        { "id": "hoodie", "label": { "en": "Hoodie", "ko": "후드티" } },
+        { "id": "jacket_coat", "label": { "en": "Jacket / coat", "ko": "재킷 / 코트" } },
+        { "id": "dress", "label": { "en": "Dress", "ko": "원피스" } },
+        { "id": "skirt", "label": { "en": "Skirt", "ko": "치마" } },
+        { "id": "trousers_jeans", "label": { "en": "Trousers / jeans", "ko": "바지 / 청바지" } },
+        { "id": "shorts", "label": { "en": "Shorts", "ko": "반바지" } },
+        { "id": "suit", "label": { "en": "Suit", "ko": "정장" } },
+        { "id": "sleeveless_top", "label": { "en": "Sleeveless top", "ko": "민소매" } }
+      ]
+    },
+    {
+      "id": "hair_style",
+      "label": { "en": "Hair", "ko": "헤어스타일" },
+      "type": "enum", "tier": "extended",
+      "guidance": "Visible style only.",
+      "values": [
+        { "id": "short", "label": { "en": "Short", "ko": "짧은 머리" } },
+        { "id": "loose_medium", "label": { "en": "Loose, medium", "ko": "중간 길이 풀어 내림" } },
+        { "id": "loose_long", "label": { "en": "Loose, long", "ko": "긴 머리 풀어 내림" } },
+        { "id": "ponytail", "label": { "en": "Ponytail", "ko": "포니테일" } },
+        { "id": "bun", "label": { "en": "Bun", "ko": "올림머리" } },
+        { "id": "braid", "label": { "en": "Braid", "ko": "땋은 머리" } },
+        { "id": "half_up", "label": { "en": "Half up", "ko": "반묶음" } },
+        { "id": "covered", "label": { "en": "Covered (hat, hood…)", "ko": "가려짐" } },
+        { "id": "other", "label": { "en": "Other", "ko": "기타" } }
+      ]
+    },
+    {
+      "id": "accessories",
+      "label": { "en": "Accessories", "ko": "액세서리" },
+      "type": "enum", "cardinality": "multi", "max_items": 4, "tier": "extended",
+      "guidance": "Only what is clearly visible. Absence in the image is unknown, not 'none'.",
+      "values": [
+        { "id": "glasses", "label": { "en": "Glasses", "ko": "안경" } },
+        { "id": "sunglasses", "label": { "en": "Sunglasses", "ko": "선글라스" } },
+        { "id": "hat_cap", "label": { "en": "Hat / cap", "ko": "모자" } },
+        { "id": "earrings", "label": { "en": "Earrings", "ko": "귀걸이" } },
+        { "id": "necklace", "label": { "en": "Necklace", "ko": "목걸이" } },
+        { "id": "hair_accessory", "label": { "en": "Hair accessory", "ko": "머리 장식" } },
+        { "id": "scarf", "label": { "en": "Scarf", "ko": "스카프 / 목도리" } },
+        { "id": "bag", "label": { "en": "Bag", "ko": "가방" } },
+        { "id": "watch_bracelet", "label": { "en": "Watch / bracelet", "ko": "시계 / 팔찌" } },
+        { "id": "headphones", "label": { "en": "Headphones", "ko": "헤드폰" } }
+      ]
+    },
+    {
+      "id": "mood",
+      "label": { "en": "Mood (impression)", "ko": "분위기 (인상)" },
+      "type": "enum", "cardinality": "multi", "max_items": 2, "tier": "extended",
+      "guidance": "The overall visual impression of the image, not a fact about the person.",
+      "values": [
+        { "id": "cozy", "label": { "en": "Cozy", "ko": "아늑함" } },
+        { "id": "playful", "label": { "en": "Playful", "ko": "장난스러움" } },
+        { "id": "relaxed", "label": { "en": "Relaxed", "ko": "편안함" } },
+        { "id": "cheerful", "label": { "en": "Cheerful", "ko": "밝음" } },
+        { "id": "romantic", "label": { "en": "Romantic", "ko": "로맨틱" } },
+        { "id": "dramatic", "label": { "en": "Dramatic", "ko": "극적" } },
+        { "id": "energetic", "label": { "en": "Energetic", "ko": "활기참" } },
+        { "id": "calm_wistful", "label": { "en": "Calm / wistful", "ko": "차분함 / 아련함" } },
+        { "id": "elegant", "label": { "en": "Elegant", "ko": "우아함" } }
+      ]
+    },
+    {
+      "id": "reference_role",
+      "label": { "en": "Reference role", "ko": "참고 용도" },
+      "type": "enum", "tier": "core", "assigned_by": "human",
+      "values": [
+        { "id": "source_reference", "label": { "en": "Source reference", "ko": "원본 참고" } },
+        { "id": "character_sheet", "label": { "en": "Character sheet", "ko": "캐릭터 시트" } },
+        { "id": "expression_reference", "label": { "en": "Expression reference", "ko": "표정 참고" } },
+        { "id": "pose_reference", "label": { "en": "Pose reference", "ko": "자세 참고" } },
+        { "id": "scene", "label": { "en": "Scene", "ko": "장면" } },
+        { "id": "chat_photo", "label": { "en": "Chat photo", "ko": "채팅 사진" } },
+        { "id": "sprite", "label": { "en": "Sprite", "ko": "스프라이트" } },
+        { "id": "other", "label": { "en": "Other", "ko": "기타" } }
+      ]
+    },
+    {
+      "id": "character_id",
+      "label": { "en": "Character", "ko": "캐릭터" },
+      "type": "text", "tier": "core", "assigned_by": "human", "max_len": 80,
+      "guidance": "Assigned by the owner or a project manifest. Never inferred from a face."
+    },
+    {
+      "id": "character_fidelity",
+      "label": { "en": "Character fidelity", "ko": "캐릭터 일치도" },
+      "type": "enum", "tier": "extended", "assigned_by": "human", "ordered": true,
+      "values": [
+        { "id": "high", "label": { "en": "High", "ko": "높음" } },
+        { "id": "medium", "label": { "en": "Medium", "ko": "보통" } },
+        { "id": "low", "label": { "en": "Low", "ko": "낮음" } }
+      ]
+    },
+    {
+      "id": "reference_suitability",
+      "label": { "en": "Fit as reference", "ko": "참고 적합성" },
+      "type": "enum", "tier": "extended", "assigned_by": "human", "ordered": true,
+      "values": [
+        { "id": "suitable", "label": { "en": "Suitable", "ko": "적합" } },
+        { "id": "limited", "label": { "en": "Limited", "ko": "제한적" } },
+        { "id": "unsuitable", "label": { "en": "Unsuitable", "ko": "부적합" } }
+      ]
+    },
+    {
+      "id": "continuity_id",
+      "label": { "en": "Scene / continuity group", "ko": "장면 묶음" },
+      "type": "text", "tier": "extended", "assigned_by": "human", "max_len": 80
+    }
+  ]
+}

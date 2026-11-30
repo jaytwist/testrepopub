@@ -9,3 +9,6 @@ dist-windows/
 src-tauri/resources/ai/*
 !src-tauri/resources/ai/README.txt
 !src-tauri/resources/ai/DirectML-LICENSE.txt
+
+# Portable image inventories (private metadata) never belong in this repository.
+.vas/

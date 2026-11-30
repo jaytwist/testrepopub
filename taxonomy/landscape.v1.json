@@ -1,0 +1,86 @@
+{
+  "format": "vas-profile/1",
+  "id": "landscape",
+  "version": "1.0.0",
+  "label": { "en": "Landscape", "ko": "풍경" },
+  "description": {
+    "en": "A minimal profile for natural and built outdoor scenes.",
+    "ko": "자연 및 도시 야외 풍경을 위한 최소 프로필입니다."
+  },
+  "applies_when": "An outdoor scene (nature, sky, water, city skyline) is the main subject, rather than a person or an object. People, if any, are small or incidental.",
+  "tier_status": "provisional",
+  "fields": [
+    {
+      "id": "terrain",
+      "label": { "en": "Terrain", "ko": "지형" },
+      "type": "enum", "cardinality": "multi", "max_items": 3, "tier": "core",
+      "values": [
+        { "id": "mountains", "label": { "en": "Mountains", "ko": "산" } },
+        { "id": "hills", "label": { "en": "Hills", "ko": "언덕" } },
+        { "id": "forest", "label": { "en": "Forest", "ko": "숲" } },
+        { "id": "field_meadow", "label": { "en": "Field / meadow", "ko": "들판" } },
+        { "id": "desert", "label": { "en": "Desert", "ko": "사막" } },
+        { "id": "coast", "label": { "en": "Coast", "ko": "해안" } },
+        { "id": "urban_skyline", "label": { "en": "Urban skyline", "ko": "도시 스카이라인" } },
+        { "id": "snowfield", "label": { "en": "Snow / ice", "ko": "설원" } }
+      ]
+    },
+    {
+      "id": "water",
+      "label": { "en": "Water", "ko": "물" },
+      "type": "enum", "cardinality": "multi", "max_items": 2, "tier": "core",
+      "values": [
+        { "id": "sea", "label": { "en": "Sea", "ko": "바다" } },
+        { "id": "lake", "label": { "en": "Lake", "ko": "호수" } },
+        { "id": "river_stream", "label": { "en": "River / stream", "ko": "강 / 개울" } },
+        { "id": "waterfall", "label": { "en": "Waterfall", "ko": "폭포" } }
+      ]
+    },
+    {
+      "id": "sky",
+      "label": { "en": "Sky", "ko": "하늘" },
+      "type": "enum", "tier": "core",
+      "values": [
+        { "id": "clear", "label": { "en": "Clear", "ko": "맑음" } },
+        { "id": "partly_cloudy", "label": { "en": "Partly cloudy", "ko": "구름 조금" } },
+        { "id": "overcast", "label": { "en": "Overcast", "ko": "흐림" } },
+        { "id": "dramatic_clouds", "label": { "en": "Dramatic clouds", "ko": "극적인 구름" } },
+        { "id": "sunset_colors", "label": { "en": "Sunset colors", "ko": "노을" } },
+        { "id": "night_sky", "label": { "en": "Night sky", "ko": "밤하늘" } },
+        { "id": "fog_haze", "label": { "en": "Fog / haze", "ko": "안개" } }
+      ]
+    },
+    {
+      "id": "season",
+      "label": { "en": "Season", "ko": "계절" },
+      "type": "enum", "tier": "extended", "ordered": true,
+      "guidance": "Only when vegetation, snow or light clearly shows it.",
+      "values": [
+        { "id": "spring", "label": { "en": "Spring", "ko": "봄" } },
+        { "id": "summer", "label": { "en": "Summer", "ko": "여름" } },
+        { "id": "autumn", "label": { "en": "Autumn", "ko": "가을" } },
+        { "id": "winter", "label": { "en": "Winter", "ko": "겨울" } }
+      ]
+    },
+    {
+      "id": "horizon",
+      "label": { "en": "Horizon", "ko": "수평선" },
+      "type": "enum", "tier": "extended",
+      "values": [
+        { "id": "level", "label": { "en": "Level", "ko": "수평" } },
+        { "id": "tilted", "label": { "en": "Tilted", "ko": "기울어짐" } },
+        { "id": "not_visible", "label": { "en": "Not visible", "ko": "보이지 않음" } }
+      ]
+    },
+    {
+      "id": "human_presence",
+      "label": { "en": "People in scene", "ko": "사람 유무" },
+      "type": "enum", "tier": "extended", "ordered": true,
+      "values": [
+        { "id": "none", "label": { "en": "None", "ko": "없음" } },
+        { "id": "distant", "label": { "en": "Small / distant", "ko": "작게 보임" } },
+        { "id": "notable", "label": { "en": "Notable", "ko": "눈에 띔" } }
+      ]
+    }
+  ]
+}
