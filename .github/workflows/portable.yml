@@ -93,7 +93,7 @@ jobs:
 
           Copy-Item THIRD_PARTY_NOTICES.md "$out/"
           Copy-Item scripts/portable-README.txt "$out/README.txt"
-          Set-Content -NoNewline "$out/VERSION.txt" "Media Organizer $version · commit $env:GITHUB_SHA"
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) "VERSION.txt"), "Media Organizer $version - commit $env:GITHUB_SHA`r`n")
 
       - name: Check the package
         shell: pwsh
@@ -103,7 +103,8 @@ jobs:
           $need = "Media Organizer.exe", "ffmpeg.exe", "ffprobe.exe", "ai/onnxruntime.dll", "ai/DirectML.dll",
                   "ai/face_detection_yunet_2023mar.onnx", "ai/face_recognition_sface_2021dec.onnx",
                   "vas/vas.exe", "vas/skill/classify-images/SKILL.md", "vas/taxonomy/character.v1.json",
-                  "README.txt", "THIRD_PARTY_NOTICES.md"
+                  "README.txt", "THIRD_PARTY_NOTICES.md", "FFMPEG-LICENSE.txt", "VERSION.txt"
+          Get-Content (Join-Path $out "VERSION.txt")
           foreach ($f in $need) { if (-not (Test-Path (Join-Path $out $f))) { throw "missing: $f" } }
           & "$out/ffmpeg.exe" -hide_banner -version | Select-Object -First 1
           & "$out/vas/vas.exe" --version
