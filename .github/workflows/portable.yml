@@ -119,5 +119,7 @@ jobs:
         with:
           name: MediaOrganizer-portable
           path: dist-portable/
+          # vas\.claude\skills must be in the zip; the upload skips dot-folders unless told not to.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
