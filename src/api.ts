@@ -351,6 +351,10 @@ export const api = {
   importCancel: (sourceId: number) => invoke<void>("import_cancel", { sourceId }),
   /** Only this folder (inside a registered source): nothing else is listed. */
   scanFolder: (folder: string) => invoke<void>("start_scan", { sourceId: null, volumeId: null, folder, full: false }),
+  /** 「새로 고침」: quickly look again at a folder (with what is below), a drive, or the work scope / everything. */
+  startRefresh: (volumeId?: number | null, dir?: string | null) => invoke<void>("start_refresh", { volumeId: volumeId ?? null, dir: dir ?? null }),
+  /** Back from the file manager: quickly look at the folders opened from the app. `true` when a check started. */
+  checkOpened: () => invoke<boolean>("check_opened"),
   getScanOptions: () => invoke<ScanOptions>("get_scan_options"),
   cleanupSummary: () => invoke<CleanupSummary>("cleanup_summary"),
   /** Look at analysed files for damage (cut short, holes, no index). */

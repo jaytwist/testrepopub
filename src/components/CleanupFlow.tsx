@@ -31,6 +31,12 @@ export default function CleanupFlow({ onReviewDamaged, onPairs, onBursts }: {
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [version, scope?.volume_id, scope?.dir]);
+  // F5 on this page.
+  useEffect(() => {
+    const on = () => { if (!running) api.startRefresh().then(() => setRunning("scan")).catch(() => {}); };
+    window.addEventListener("mo-refresh", on);
+    return () => window.removeEventListener("mo-refresh", on);
+  }, [running, setRunning]);
 
   const pairsGain = (pairs ?? []).reduce((a, p) => a + p.gain_bytes, 0);
   const notReady = ready ? ready.unfingerprinted + ready.unanalyzed : 0;
@@ -76,7 +82,11 @@ export default function CleanupFlow({ onReviewDamaged, onPairs, onBursts }: {
     <section className="card cleanup-flow">
       <div className="row-between">
         <h2>쉬운 것부터 — 결정은 모두 직접</h2>
-        <span className="muted small">앱은 제안만 합니다. 직접 보고(탐색기에서도) 누른 것만 처리됩니다.</span>
+        <span className="row">
+          <span className="muted small">앱은 제안만 합니다. 직접 보고(탐색기에서도) 누른 것만 처리됩니다.</span>
+          <button className="btn small" disabled={!!running} title="탐색기에서 지우거나 옮긴 것을 반영하고 숫자를 다시 셉니다 (F5)"
+            onClick={() => api.startRefresh().then(() => setRunning("scan")).catch((e) => setError(String(e)))}>⟳ 새로 고침</button>
+        </span>
       </div>
       {error && <div className="alert bad small">{error}</div>}
       <div className="flow-steps">

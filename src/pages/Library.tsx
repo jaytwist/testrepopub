@@ -48,6 +48,15 @@ const store = {
   },
 };
 
+/** "방금", "3분 전", "2시간 전" */
+function ago(t: number): string {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return "방금";
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+  return `${Math.floor(s / 86400)}일 전`;
+}
+
 /** The filter restricted to one group (same rules the backend used to build the group). */
 function groupFilter(base: FileFilter, g: GroupRow): FileFilter {
   if (g.key.startsWith("m:")) return { ...base, year: g.year, month: g.month };
@@ -123,6 +132,11 @@ export default function Library({ active = true, preset, onClearPreset, onConsum
   // The same photo under other names / in other folders: shown once, with "+N".
   const [stackCopies, setStackCopies] = useState<boolean>(() => store.get("mo.stackCopies") !== "0");
   const [copiesOf, setCopiesOf] = useState<number | null>(null);
+  // 「새로 고침」: when the files were last looked at (a scan of any kind ended).
+  const [checkedAt, setCheckedAt] = useState<number | null>(() => Number(store.get("mo.checkedAt")) || null);
+  const [autoCheck, setAutoCheck] = useState(() => store.get("mo.autoCheck") !== "0");
+  const [, tickNow] = useState(0);
+  useEffect(() => { const t = setInterval(() => tickNow((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   const [bulk, setBulk] = useState<"label" | "date" | "shift" | null>(null);
   const [bulkValue, setBulkValue] = useState("");
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
@@ -596,6 +610,23 @@ export default function Library({ active = true, preset, onClearPreset, onConsum
 
   // --- actions on the selection ---
 
+  /** Look again at what is shown (changes made in the file manager), then reload. */
+  const refresh = useCallback(async () => {
+    if (running) return;
+    try {
+      const vol = filter.volume_id ?? null;
+      await api.startRefresh(vol, vol != null ? filter.dir ?? null : null);
+      setRunning("scan");
+    } catch (e) {
+      setLoadError(String(e));
+    }
+  }, [running, filter.volume_id, filter.dir, setRunning]);
+  useEffect(() => {
+    const on = () => { refresh(); };
+    window.addEventListener("mo-refresh", on);
+    return () => window.removeEventListener("mo-refresh", on);
+  }, [refresh]);
+
   const deleteSelected = useCallback(async () => {
     if (selected.size === 0 || running) return;
     const ids = Array.from(selected);
@@ -709,6 +740,11 @@ export default function Library({ active = true, preset, onClearPreset, onConsum
   });
 
   useEffect(() => {
+    if (lastDone?.job === "scan" && lastDone.ok) {
+      const now = Date.now();
+      setCheckedAt(now);
+      store.set("mo.checkedAt", String(now));
+    }
     if (lastDone?.job === "delete" && lastDone.ok) setDeleted(lastDone.result);
     if (lastDone?.job === "undo" && lastDone.ok) setDeleted(null);
   }, [lastDone]);
@@ -918,6 +954,15 @@ export default function Library({ active = true, preset, onClearPreset, onConsum
             <button className="btn small" onClick={unfoldAll} disabled={foldedCount === 0}>모두 펼치기</button>
           </>
         )}
+        <button className="btn small refresh-btn" disabled={!!running} onClick={refresh}
+          title={`탐색기에서 지우거나 옮긴 것을 반영합니다 (F5). 보고 있는 범위·드라이브·폴더만, 바뀐 폴더만 다시 읽어 빠릅니다.${checkedAt ? `\n마지막 확인: ${ago(checkedAt)}` : ""}`}>
+          ⟳ 새로 고침{running === "scan" ? " 중…" : ""}
+        </button>
+        {checkedAt && <span className="muted small">{ago(checkedAt)} 확인</span>}
+        <label className="check-row small" title="앱에서 「탐색기에서 열기」로 연 폴더를, 앱으로 돌아올 때 자동으로 다시 확인합니다">
+          <input type="checkbox" checked={autoCheck} onChange={(e) => { setAutoCheck(e.target.checked); store.set("mo.autoCheck", e.target.checked ? "1" : "0"); }} />
+          돌아오면 자동 확인
+        </label>
         <label className="check-row small roles-toggle" title="이름·폴더가 달라도 내용이 같은 파일은 한 장만 보여 주고 +N으로 표시합니다. +N을 누르면 모든 위치가 나옵니다. (드라이브나 폴더 하나만 볼 때는 묶지 않습니다.)">
           <input type="checkbox" checked={stackCopies} onChange={(e) => { setStackCopies(e.target.checked); store.set("mo.stackCopies", e.target.checked ? "1" : "0"); }} />
           같은 사진 묶기

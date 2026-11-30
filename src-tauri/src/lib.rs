@@ -63,6 +63,9 @@ struct AppState {
     /// The window was closed while a job ran: the job is stopping, and the app exits once it
     /// has (never in the middle of moving or deleting a file).
     closing: std::sync::atomic::AtomicBool,
+    /// Folders the user opened in the file manager from the app: looked at again (quickly) when
+    /// the user comes back to the app — what was deleted or moved there shows.
+    opened: Mutex<Vec<PathBuf>>,
 }
 
 impl AppState {
@@ -344,6 +347,96 @@ fn start_scan(
         // job; otherwise make them here so the drive can be unplugged and still browsed.
         let warm = if auto_analysis { thumbs::WarmStats::default() } else { thumbs::warm(&st.db, &st.thumbs, &st.stop, progress)? };
         Ok(serde_json::json!({ "scan": stats, "thumbs": warm }))
+    })
+}
+
+fn remember_opened(state: &State<AppState>, dir: &Path) {
+    let mut v = state.opened.locked();
+    if !v.iter().any(|d| d == dir) {
+        v.push(dir.to_path_buf());
+        if v.len() > 50 {
+            v.remove(0);
+        }
+    }
+}
+
+/// Back in the app after the file manager: quickly look at the folders opened from here again
+/// (nothing when none were, or a job is running). `true` when a check started.
+#[tauri::command(async)]
+fn check_opened(app: AppHandle, state: State<AppState>) -> CmdResult<bool> {
+    if state.job.locked().is_some() {
+        return Ok(false);
+    }
+    let folders: Vec<String> = std::mem::take(&mut *state.opened.locked()).into_iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    if folders.is_empty() {
+        return Ok(false);
+    }
+    start_quick_check(app, state, folders).map(|_| true)
+}
+
+/// 「새로 고침」: quickly look again at what is shown — a folder (with everything below), a
+/// drive, or (neither given) the work scope, or else every connected drive.
+#[tauri::command(async)]
+fn start_refresh(app: AppHandle, state: State<AppState>, volume_id: Option<i64>, dir: Option<String>) -> CmdResult<()> {
+    let conn = state.db.conn().map_err(err)?;
+    let (vol, dir) = match (volume_id, dir) {
+        (Some(v), d) => (Some(v), d.filter(|d| !d.is_empty())),
+        (None, _) => match media_core::db::Scope::load(&conn).map_err(err)? {
+            Some(s) => (Some(s.volume_id), (!s.dir.is_empty()).then_some(s.dir)),
+            None => (None, None),
+        },
+    };
+    match (vol, dir) {
+        (Some(v), Some(d)) => {
+            let mount: String = conn.query_row("SELECT mount FROM volumes WHERE id = ?", [v], |r| r.get(0)).map_err(err)?;
+            let path = media_core::volumes::join_rel(Path::new(&mount), &d).to_string_lossy().into_owned();
+            drop(conn);
+            start_quick_check(app, state, vec![path])
+        }
+        (Some(v), None) => {
+            drop(conn);
+            start_scan(app, state, None, Some(v), None, Some(false))
+        }
+        _ => {
+            drop(conn);
+            start_scan(app, state, None, None, None, Some(false))
+        }
+    }
+}
+
+/// Quick check of some folders (what the user changed in the file manager): only folders whose
+/// time changed are listed again. A folder that is gone is checked from the nearest one left.
+#[tauri::command(async)]
+fn start_quick_check(app: AppHandle, state: State<AppState>, folders: Vec<String>) -> CmdResult<()> {
+    let conn = state.db.conn().map_err(err)?;
+    let mut scopes: Vec<(i64, String)> = Vec::new();
+    for f in &folders {
+        let mut p = std::path::PathBuf::from(f);
+        while !p.is_dir() {
+            if !p.pop() {
+                break;
+            }
+        }
+        if let Ok(Some(s)) = scanner::locate(&conn, &p) {
+            // Inside another folder of the list: that one covers it.
+            if !scopes.iter().any(|(id, sub)| *id == s.0 && (sub.is_empty() || s.1 == *sub || s.1.starts_with(&format!("{sub}/")))) {
+                scopes.retain(|(id, sub)| !(*id == s.0 && (s.1.is_empty() || sub.starts_with(&format!("{}/", s.1)))));
+                scopes.push(s);
+            }
+        }
+    }
+    drop(conn);
+    if scopes.is_empty() {
+        return Err("등록된 폴더 안이 아닙니다".into());
+    }
+    spawn_job(&app, &state, "scan", move |st, progress| {
+        let opts = userfiles::load_options(&st.db.conn()?)?;
+        let mut stats = Vec::new();
+        for (id, sub) in &scopes {
+            let sub = (!sub.is_empty()).then_some(sub.as_str());
+            stats.push(scanner::scan_with(&st.db, *id, sub, &opts, scanner::Mode::Auto, &st.stop, progress)?);
+        }
+        Ok(serde_json::json!({ "scan": stats }))
     })
 }
 
@@ -1032,6 +1125,9 @@ async fn video_preview_path(app: AppHandle, id: i64) -> CmdResult<String> {
 fn reveal_file(app: AppHandle, state: State<AppState>, id: i64) -> CmdResult<()> {
     let conn = state.db.conn().map_err(err)?;
     let f = db::get_file(&conn, id).map_err(err)?.ok_or("not found")?;
+    if let Some(dir) = f.abs_path().parent() {
+        remember_opened(&state, dir);
+    }
     app.opener().reveal_item_in_dir(f.abs_path()).map_err(err)
 }
 
@@ -1588,10 +1684,11 @@ fn start_remove_copy_folders(app: AppHandle, state: State<AppState>, picks: Vec<
 }
 
 #[tauri::command(async)]
-fn open_folder(app: AppHandle, path: String) -> CmdResult<()> {
+fn open_folder(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<()> {
     if !Path::new(&path).is_dir() {
         return Err("폴더를 찾을 수 없습니다".into());
     }
+    remember_opened(&state, Path::new(&path));
     app.opener().open_path(path, None::<&str>).map_err(err)
 }
 
@@ -1882,6 +1979,7 @@ pub fn run() {
                 folders_cache: Default::default(),
                 walk_ticket: std::sync::atomic::AtomicU64::new(0),
                 closing: std::sync::atomic::AtomicBool::new(false),
+                opened: Mutex::new(Vec::new()),
                 settings_lock: Mutex::new(()),
                 db,
                 thumbs: ThumbCache::new(&cache_dir),
@@ -1973,6 +2071,9 @@ pub fn run() {
             triage_commit,
             diagnostics,
             start_damage_check,
+            start_quick_check,
+            check_opened,
+            start_refresh,
             cleanup_readiness,
             damaged_summary,
             start_delete_all_damaged,

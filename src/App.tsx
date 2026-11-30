@@ -167,6 +167,24 @@ export default function App() {
   const [lastDone, setLastDone] = useState<JobDone | null>(null);
   const [version, setVersion] = useState(0);
   const [scope, setScopeState] = useState<Scope | null>(null);
+  // Back in the app after the file manager: what was deleted or moved there shows (quick check of
+  // the folders opened from here). F5 refreshes the page's data instead of reloading the window.
+  useEffect(() => {
+    const onFocus = () => {
+      let auto = true;
+      try { auto = localStorage.getItem("mo.autoCheck") !== "0"; } catch { /* default on */ }
+      if (auto) api.checkOpened().then((started) => { if (started) setRunning("scan"); }).catch(() => {});
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F5" && !e.ctrlKey && !e.shiftKey) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("mo-refresh"));
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("focus", onFocus); window.removeEventListener("keydown", onKey); };
+  }, []);
   useEffect(() => {
     api.getWorkScope().then(setScopeState).catch(() => {});
   }, []);
