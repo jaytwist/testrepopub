@@ -1,0 +1,120 @@
+# MediaOrganizer-portable.zip: the whole app, ready to run without installing — the program,
+# ffmpeg/ffprobe, the People AI runtime and models, and the image classification toolkit (vas\).
+# Built on every push that touches the app or the toolkit, and by hand from the Actions tab.
+# Nothing is published: the zip is a workflow artifact.
+name: portable
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "crates/**"
+      - "taxonomy/**"
+      - ".claude/skills/classify-images/**"
+      - "scripts/**"
+      - "docs/VAS_TOOLKIT.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/portable.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - run: npm ci
+
+      # Nothing is packaged from code whose tests fail.
+      - name: Tests
+        run: cargo test -p media-core -p vas-core -p vas-cli
+
+      - name: Fetch ffmpeg/ffprobe
+        shell: pwsh
+        run: ./scripts/fetch-ffmpeg.ps1
+
+      - name: Fetch People runtime and face models (SHA-256 pinned)
+        shell: pwsh
+        run: ./scripts/fetch-ai.ps1
+
+      - name: Build the app (no installer)
+        shell: pwsh
+        env:
+          # No updater signing for a portable build: auto-update is for installed copies only.
+          TAURI_CONFIG: '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: npx tauri build --no-bundle
+
+      - name: Build vas.exe
+        run: cargo build -p vas-cli --release --locked
+
+      - name: Assemble MediaOrganizer-portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $out = "dist-portable/MediaOrganizer-portable"
+          New-Item -ItemType Directory -Force "$out/ai", "$out/vas/skill/classify-images", "$out/vas/taxonomy" | Out-Null
+
+          Copy-Item target/release/media-organizer.exe "$out/Media Organizer.exe"
+          $triple = (rustc -vV | Select-String "host:").ToString().Split(" ")[1].Trim()
+          foreach ($t in "ffmpeg", "ffprobe") { Copy-Item "src-tauri/binaries/$t-$triple.exe" "$out/$t.exe" }
+          $ffLicense = Join-Path $env:TEMP "mo-ffmpeg/ffmpeg-master-latest-win64-lgpl/LICENSE.txt"
+          if (Test-Path $ffLicense) { Copy-Item $ffLicense "$out/FFMPEG-LICENSE.txt" }
+          Get-ChildItem src-tauri/resources/ai -File | Where-Object Name -ne "README.txt" | Copy-Item -Destination "$out/ai/"
+
+          Copy-Item target/release/vas.exe "$out/vas/"
+          Copy-Item .claude/skills/classify-images/SKILL.md "$out/vas/skill/classify-images/"
+          Copy-Item taxonomy/*.json "$out/vas/taxonomy/"
+          Copy-Item docs/VAS_TOOLKIT.md "$out/vas/README.md"
+
+          Copy-Item THIRD_PARTY_NOTICES.md "$out/"
+          Copy-Item scripts/portable-README.txt "$out/README.txt"
+          Set-Content -NoNewline "$out/VERSION.txt" "Media Organizer $version · commit $env:GITHUB_SHA"
+
+      - name: Check the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "dist-portable/MediaOrganizer-portable"
+          $need = "Media Organizer.exe", "ffmpeg.exe", "ffprobe.exe", "ai/onnxruntime.dll", "ai/DirectML.dll",
+                  "ai/face_detection_yunet_2023mar.onnx", "ai/face_recognition_sface_2021dec.onnx",
+                  "vas/vas.exe", "vas/skill/classify-images/SKILL.md", "vas/taxonomy/character.v1.json",
+                  "README.txt", "THIRD_PARTY_NOTICES.md"
+          foreach ($f in $need) { if (-not (Test-Path (Join-Path $out $f))) { throw "missing: $f" } }
+          & "$out/ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          & "$out/vas/vas.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "vas.exe does not run" }
+          Get-ChildItem $out -Recurse -File | Sort-Object FullName | ForEach-Object {
+            "{0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring((Resolve-Path $out).Path.Length + 1)
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MediaOrganizer-portable
+          path: dist-portable/
+          if-no-files-found: error
+          retention-days: 30
