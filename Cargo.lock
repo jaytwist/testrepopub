@@ -7732,6 +7732,7 @@ dependencies = [
  "media-core",
  "serde_json",
  "tempfile",
+ "uuid",
  "vas-core",
 ]
 

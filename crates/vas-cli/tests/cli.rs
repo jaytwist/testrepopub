@@ -261,3 +261,52 @@ fn profiles_can_be_added_and_upgraded_but_not_weakened() {
     assert!(ok(&["init", f, "--profile", file.to_str().unwrap()]).contains("landscape 1.0.0 → 1.1.0"));
     ok(&["validate", f]);
 }
+
+#[test]
+fn review_server_serves_only_its_own_page_and_images() {
+    use std::io::{Read, Write};
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().to_str().unwrap();
+    fs::write(d.path().join("a.jpg"), b"jpeg bytes").unwrap();
+    fs::write(d.path().join("secret.txt"), b"not an image").unwrap();
+    ok(&["init", f, "--profile", "core"]);
+    ok(&["scan", f]);
+    ok(&["review-page", f]);
+    let page = fs::read_to_string(d.path().join(".vas/review/index.html")).unwrap();
+    assert!(page.contains("\"server\":false") && page.contains("a.jpg"));
+
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port().to_string();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vas")).args(["review-serve", f, "--port", &port])
+        .stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut first = [0u8; 200];
+    let n = child.stdout.as_mut().unwrap().read(&mut first).unwrap();
+    let line = String::from_utf8_lossy(&first[..n]).to_string();
+    let token = line.split("t=").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
+    let get = |path: &str, host: &str| -> String {
+        let mut s = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        write!(s, "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).ok();
+        out
+    };
+    let host = format!("127.0.0.1:{port}");
+    assert!(get(&format!("/?t={token}"), &host).starts_with("HTTP/1.1 200"));
+    assert!(get("/", &host).starts_with("HTTP/1.1 403"), "no token");
+    assert!(get(&format!("/?t={token}"), "evil.example").starts_with("HTTP/1.1 403"), "other host");
+    assert!(get(&format!("/img/..%2Fsecret.txt?t={token}"), &host).starts_with("HTTP/1.1 404"));
+    let inv: Value = serde_json::from_str(&fs::read_to_string(d.path().join(".vas/inventory.json")).unwrap()).unwrap();
+    let id = inv["assets"][0]["asset_id"].as_str().unwrap().to_string();
+    let img = get(&format!("/img/{id}?t={token}"), &host);
+    assert!(img.starts_with("HTTP/1.1 200") && img.ends_with("jpeg bytes"));
+
+    let body = r#"{"format":"vas-review/1","decisions":[]}"#;
+    let mut s = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+    write!(s, "POST /save?t={token} HTTP/1.1\r\nHost: {host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).ok();
+    assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+    child.kill().ok();
+    child.wait().ok();
+    assert!(d.path().join(".vas/review/review.json").is_file());
+    ok(&["review-import", f]);
+}

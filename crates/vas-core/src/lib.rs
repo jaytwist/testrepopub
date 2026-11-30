@@ -16,6 +16,7 @@ pub mod inventory;
 pub mod plan;
 pub mod profile;
 pub mod review;
+pub mod reviewfile;
 pub mod scan;
 pub mod status;
 pub mod store;

@@ -15,6 +15,7 @@ vas-core = { path = "../vas-core" }
 # Media Organizer exactly.
 media-core = { path = "../media-core" }
 serde_json = "1.0.154"
+uuid = { version = "1.29.0", features = ["v4"] }
 
 [dev-dependencies]
 blake3 = "1.8.7"

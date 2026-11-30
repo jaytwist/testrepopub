@@ -17,7 +17,7 @@ use vas_core::plan::{self, PlanOptions, Request};
 use vas_core::profile::{self, AssignedBy, Profile, ProfileSet, CORE};
 use vas_core::review::{self, Action};
 use vas_core::store::{write_atomic, Store};
-use vas_core::{now, scan, status, Error, Issue, Result};
+use vas_core::{now, reviewfile, scan, status, Error, Issue, Result};
 
 // Output that ends quietly when the reader goes away (`vas status | head`), instead of panicking.
 macro_rules! println {
@@ -60,6 +60,10 @@ USAGE
   vas validate <folder>                         check the whole inventory
   vas hash <file>...                            BLAKE3 of files, as Media Organizer computes it
   vas unlock <folder>                           remove a stale lock left by a crashed process
+  vas review-serve <folder> [--port N] [--open] the review page on this PC only (127.0.0.1), autosaving
+                                                decisions to .vas/review/review.json
+  vas review-page <folder>                      the review page as a standalone file (.vas/review/index.html)
+  vas review-import <folder> [review.json]      record the decisions from the review page (locks them)
 
 EXIT CODES  0 ok · 1 rejected (nothing changed) · 2 usage · 3 locked · 4 changed underneath · 5 I/O
 ";
@@ -71,7 +75,7 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Args {
-        const WITH_VALUE: &[&str] = &["--profile", "--fields", "--limit"];
+        const WITH_VALUE: &[&str] = &["--profile", "--fields", "--limit", "--port"];
         let mut pos = Vec::new();
         let mut flags = Vec::new();
         let mut it = raw.into_iter();
@@ -567,6 +571,250 @@ fn cmd_unlock(a: &Args) -> Result<()> {
     Ok(())
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Review page
+// ---------------------------------------------------------------------------------------------
+
+const REVIEW_HTML: &str = include_str!("review.html");
+
+fn review_dir(store: &Store) -> PathBuf {
+    store.dir.join("review")
+}
+
+fn render_review_page(store: &Store, server: Option<&str>) -> Result<String> {
+    let inv = store.load_inventory()?;
+    let profiles = store.load_profiles()?;
+    let name = store.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "folder".into());
+    let data = reviewfile::page_data(&inv, &profiles, &name);
+    // Safe inside <script>: no "</" can close the tag early.
+    let data = serde_json::to_string(&data).expect("serializable").replace("</", "<\\/");
+    let mode = match server {
+        Some(t) => json!({"server": true, "token": t}).to_string(),
+        None => json!({"server": false, "token": ""}).to_string(),
+    };
+    Ok(REVIEW_HTML
+        .replace("/*__VAS_DATA__*/", &data)
+        .replace("/*__VAS_MODE__*/{\"server\": false, \"token\": \"\"}", &mode))
+}
+
+fn cmd_review_page(a: &Args) -> Result<()> {
+    let store = Store::open(&a.folder(1)?)?;
+    let html = render_review_page(&store, None)?;
+    fs::create_dir_all(review_dir(&store)).map_err(|e| Error::Io(e.to_string()))?;
+    let out = review_dir(&store).join("index.html");
+    write_atomic(&out, html.as_bytes())?;
+    println!("Review page: {}", out.display());
+    println!("Open it in a browser. Its \"Save review results\" button downloads a file; give that file to `vas review-import`.");
+    Ok(())
+}
+
+fn content_type(path: &str) -> &'static str {
+    match vas_core::ext_of(path).as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+struct HttpRequest {
+    method: String,
+    path: String,
+    query: String,
+    host: String,
+    body: Vec<u8>,
+}
+
+fn read_request(s: &mut std::net::TcpStream) -> Option<HttpRequest> {
+    use std::io::Read;
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let head_end = loop {
+        let n = s.read(&mut chunk).ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if buf.len() > 64 * 1024 {
+            return None;
+        }
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let method = first.next()?.to_string();
+    let target = first.next()?.to_string();
+    let (mut host, mut len) = (String::new(), 0usize);
+    for l in lines {
+        if let Some((k, v)) = l.split_once(':') {
+            match k.trim().to_ascii_lowercase().as_str() {
+                "host" => host = v.trim().to_string(),
+                "content-length" => len = v.trim().parse().unwrap_or(0),
+                _ => {}
+            }
+        }
+    }
+    if len > 8 * 1024 * 1024 {
+        return None;
+    }
+    let mut body = buf[head_end..].to_vec();
+    while body.len() < len {
+        let n = s.read(&mut chunk).ok()?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    body.truncate(len);
+    let (path, query) = match target.split_once('?') {
+        Some((p, q)) => (p.to_string(), q.to_string()),
+        None => (target, String::new()),
+    };
+    Some(HttpRequest { method, path, query, host, body })
+}
+
+fn respond(s: &mut std::net::TcpStream, status: &str, ctype: &str, body: &[u8]) {
+    use std::io::Write;
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = s.write_all(head.as_bytes());
+    let _ = s.write_all(body);
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn open_browser(url: &str) {
+    #[cfg(windows)]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(url).spawn();
+    if r.is_err() {
+        println!("Could not open a browser; open the address above yourself.");
+    }
+}
+
+/// Serves the review page on 127.0.0.1 only. Every request must carry the random token in its
+/// address and name this server as its host, so other pages and other machines cannot use it.
+/// Serves only the page, the inventory's own images (looked up by asset id, never by path), and
+/// the saved review file; the only write is `.vas/review/review.json`.
+fn cmd_review_serve(a: &Args) -> Result<()> {
+    let store = Store::open(&a.folder(1)?)?;
+    let port: u16 = match a.values("--port").first() {
+        Some(v) => v.parse().map_err(|_| Error::Usage(format!("--port {v} is not a port number")))?,
+        None => 0,
+    };
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Error::Io(format!("cannot listen on 127.0.0.1:{port}: {e}")))?;
+    let port = listener.local_addr().map_err(|e| Error::Io(e.to_string()))?.port();
+    let url = format!("http://127.0.0.1:{port}/?t={token}");
+    let hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    fs::create_dir_all(review_dir(&store)).map_err(|e| Error::Io(e.to_string()))?;
+    let saved = review_dir(&store).join("review.json");
+    let page = render_review_page(&store, Some(&token))?;
+    let inv = store.load_inventory()?;
+    println!("Review page (this PC only): {url}");
+    println!("Decisions save automatically to {}", saved.display());
+    println!("Stop with Ctrl+C.");
+    if a.has("--open") {
+        open_browser(&url);
+    }
+    for conn in listener.incoming() {
+        let Ok(mut s) = conn else { continue };
+        let Some(req) = read_request(&mut s) else { continue };
+        if !hosts.contains(&req.host) {
+            respond(&mut s, "403 Forbidden", "text/plain", b"wrong host");
+            continue;
+        }
+        if !req.query.split('&').any(|kv| kv == format!("t={token}")) {
+            respond(&mut s, "403 Forbidden", "text/plain", b"missing or wrong token");
+            continue;
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/") | ("GET", "/index.html") => {
+                respond(&mut s, "200 OK", "text/html; charset=utf-8", page.as_bytes())
+            }
+            ("GET", p) if p.starts_with("/img/") => {
+                let id = percent_decode(&p["/img/".len()..]);
+                let file = inv
+                    .asset(&id)
+                    .and_then(|x| x.viewable_path().map(|v| v.to_string()))
+                    .and_then(|rel| safe_join(&store.root, &rel).ok().map(|f| (rel, f)));
+                match file.and_then(|(rel, f)| fs::read(f).ok().map(|b| (rel, b))) {
+                    Some((rel, bytes)) => respond(&mut s, "200 OK", content_type(&rel), &bytes),
+                    None => respond(&mut s, "404 Not Found", "text/plain", b"no such image"),
+                }
+            }
+            ("GET", "/saved") => match fs::read(&saved) {
+                Ok(b) => respond(&mut s, "200 OK", "application/json", &b),
+                Err(_) => respond(&mut s, "200 OK", "application/json", b"null"),
+            },
+            ("POST", "/save") => match reviewfile::parse(&req.body) {
+                Ok(_) => match write_atomic(&saved, &req.body) {
+                    Ok(()) => respond(&mut s, "200 OK", "text/plain", b"saved"),
+                    Err(e) => respond(&mut s, "500 Internal Server Error", "text/plain", e.to_string().as_bytes()),
+                },
+                Err(issues) => {
+                    let msg = issues.iter().map(|i| i.to_string()).collect::<Vec<_>>().join("; ");
+                    respond(&mut s, "400 Bad Request", "text/plain", msg.as_bytes())
+                }
+            },
+            _ => respond(&mut s, "404 Not Found", "text/plain", b"not found"),
+        }
+    }
+    Ok(())
+}
+
+fn cmd_review_import(a: &Args) -> Result<()> {
+    let store = Store::open(&a.folder(1)?)?;
+    let file = a.pos.get(2).map(PathBuf::from).unwrap_or_else(|| review_dir(&store).join("review.json"));
+    let raw = fs::read(&file).map_err(|e| Error::Io(format!("cannot read {}: {e}", file.display())))?;
+    let parsed = reviewfile::parse(&raw).map_err(Error::Invalid)?;
+    let _lock = store.lock()?;
+    let inv = store.load_inventory()?;
+    let profiles = store.load_profiles()?;
+    let read = inv.revision;
+    let t = now();
+    let (mut new_inv, out) = reviewfile::apply(&inv, &profiles, &parsed, &t)?;
+    let changed = out.approved + out.corrected + out.rejected + out.set;
+    if changed > 0 {
+        store.save_inventory(&mut new_inv, read, &t)?;
+    }
+    store.append_log(json!({"kind": "review_import", "file": file.display().to_string(), "outcome": out}))?;
+    if a.has("--json") {
+        print_json(&out);
+    } else {
+        println!("Recorded: {} approved · {} corrected · {} rejected · {} set by you · {} unsure (left open) · {} already recorded",
+            out.approved, out.corrected, out.rejected, out.set, out.unsure, out.unchanged);
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let a = Args::parse(raw);
@@ -586,6 +834,9 @@ fn main() -> ExitCode {
         Some("validate") => cmd_validate(&a),
         Some("hash") => cmd_hash(&a),
         Some("unlock") => cmd_unlock(&a),
+        Some("review-page") => cmd_review_page(&a),
+        Some("review-serve") => cmd_review_serve(&a),
+        Some("review-import") => cmd_review_import(&a),
         None | Some("help") => {
             print!("{HELP}");
             return ExitCode::SUCCESS;

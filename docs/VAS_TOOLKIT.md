@@ -74,6 +74,23 @@ vas review "D:\Photos\MyFolder" "img01.jpg" character.framing accept=1
 Any review locks the value: no later analysis changes it. Fields marked "by hand" in
 `vas status` (character identity, fidelity, suitability, role) are only ever filled this way.
 
+### Review on a page instead (recommended)
+
+`vas review-serve "<folder>" --open` opens a review page in your browser, served from your own PC
+only (`127.0.0.1`, with a random key in the address). For each image: the picture, the captions,
+and every field with **✓ Correct / ✗ Incorrect / ? Unsure**; ✗ opens the vocabulary to pick the
+right value. Fields only a person fills (character, role, fidelity) have their own inputs.
+*Approve all on this image* (key **A**) and *Approve all remaining* mark unchecked items correct,
+never overriding a ✗ or ?. Progress shows at the top; decisions save automatically to
+`.vas/review/review.json`, so closing the browser loses nothing. Where a second analysis
+disagreed, the page shows "Other analysis said: …".
+
+When done, `vas review-import "<folder>"` records the decisions (same rules as `vas review`: each
+one locks the value; *unsure* leaves it open). Importing the same file again changes nothing.
+
+Without the server, `vas review-page "<folder>"` writes the same page to
+`.vas/review/index.html`; its *Save review results* button then downloads the file to import.
+
 ### See where things stand
 
 `vas status "<folder>"` — per field: how many have values, known / unknown / not applicable,
@@ -94,6 +111,8 @@ Both are indicative only on small samples.
 | `vas review <folder> <asset> <key> <action>` | A person's decision (locks the value) |
 | `vas status <folder>` · `vas validate <folder>` | Report · full check |
 | `vas hash <file>…` | BLAKE3, exactly as Media Organizer computes it |
+| `vas review-serve <folder> [--open]` · `vas review-page <folder>` | The review page (local only) |
+| `vas review-import <folder> [file]` | Record the review page's decisions |
 | `vas unlock <folder>` | Remove a lock left by a crashed process |
 
 Exit codes: 0 ok · 1 rejected, nothing changed · 2 usage · 3 locked · 4 changed underneath · 5 I/O.

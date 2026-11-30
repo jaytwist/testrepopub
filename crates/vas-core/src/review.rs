@@ -13,6 +13,8 @@ pub enum Action {
     Reject,
     /// Set the value (comma-separated for multi-value fields).
     Set(String),
+    /// Set an exact value (a string, or a list for multi-value fields).
+    SetValue(Value),
     Unknown,
     NotApplicable,
     /// For a profile: it applies / does not apply to this asset.
@@ -113,8 +115,12 @@ pub fn review(inv: &mut Inventory, profiles: &ProfileSet, target: &str, key: &st
             }
             Ok(format!("{key}: proposal {n} accepted"))
         }
-        Action::Set(_) | Action::Unknown | Action::NotApplicable => {
+        Action::Set(_) | Action::SetValue(_) | Action::Unknown | Action::NotApplicable => {
             let rec = match action {
+                Action::SetValue(v) => {
+                    let v = f.check_value(v).map_err(|(c, m)| invalid(&c, m))?;
+                    human(State::Known, Some(v))
+                }
                 Action::Set(raw) => {
                     let v = match (f.kind, f.cardinality) {
                         (FieldType::Enum, crate::profile::Cardinality::Multi) => {

@@ -305,3 +305,55 @@ fn profile_upgrade_requests_outdated_proposals_only() {
     assert!(!fields.contains(&"character.framing".to_string()), "approved values are not re-asked");
     assert!(fields.contains(&"character.face_orientation".to_string()));
 }
+
+#[test]
+fn review_page_decisions_apply_once_and_lock() {
+    use vas_core::reviewfile::{self, ReviewDecision, ReviewFile, Verdict};
+    let mut f = folder(&[("a.jpg", b"aaa")]);
+    let req = f.plan(PlanOptions::default());
+    f.apply(&req, answer(&req, true)).unwrap();
+    let a = f.inv.find("a.jpg").unwrap().clone();
+    let d = |key: &str, verdict: Verdict, value: Option<Value>| ReviewDecision {
+        asset_id: a.asset_id.clone(), blake3: a.blake3.clone(), key: key.into(), verdict, value, state: None, note: None,
+    };
+    let file = ReviewFile {
+        format: reviewfile::REVIEW_FORMAT.into(),
+        inventory_revision: Some(f.inv.revision),
+        saved_at: None,
+        decisions: vec![
+            d("character.framing", Verdict::Correct, None),
+            d("character.face_orientation", Verdict::Incorrect, Some(json!("front"))),
+            d("core.short_caption", Verdict::Incorrect, None),
+            d("character.gaze", Verdict::Unsure, None),
+            d("character.character_id", Verdict::Set, Some(json!("pilot_a"))),
+            d("character", Verdict::Correct, None),
+        ],
+    };
+    let (inv, out) = reviewfile::apply(&f.inv, &f.profiles, &file, "t").unwrap();
+    assert_eq!((out.approved, out.corrected, out.rejected, out.set, out.unsure), (2, 1, 1, 1, 1));
+    let x = inv.find("a.jpg").unwrap();
+    assert_eq!(x.fields["character.framing"].current.review, Review::Approved);
+    assert_eq!(x.fields["character.face_orientation"].current.value, Some(json!("front")));
+    assert_eq!(x.fields["core.short_caption"].current.review, Review::Rejected);
+    assert_eq!(x.fields["character.gaze"].current.review, Review::Proposed, "unsure leaves it open");
+    assert_eq!(x.fields["character.character_id"].current.value, Some(json!("pilot_a")));
+    assert!(x.applicability["character"].locked());
+
+    // The same file again changes nothing.
+    let (again, out2) = reviewfile::apply(&inv, &f.profiles, &file, "t2").unwrap();
+    assert_eq!((out2.approved + out2.corrected + out2.rejected + out2.set, out2.unchanged), (0, 5));
+    assert_eq!(again, inv);
+
+    // Anything invalid refuses the whole file.
+    let mut bad = file.clone();
+    bad.decisions.push(d("character.framing", Verdict::Incorrect, Some(json!("closeup"))));
+    assert!(reviewfile::apply(&f.inv, &f.profiles, &bad, "t").is_err());
+    let mut stale = file.clone();
+    stale.decisions[0].blake3 = "0".repeat(64);
+    assert!(reviewfile::apply(&f.inv, &f.profiles, &stale, "t").is_err());
+
+    // The page data lists the asset with its values and the profiles' vocabularies.
+    let page = reviewfile::page_data(&inv, &f.profiles, "folder");
+    assert_eq!(page["assets"][0]["path"], "a.jpg");
+    assert!(page["profiles"][1]["fields"][0]["values"].as_array().unwrap().len() > 3);
+}
