@@ -19,9 +19,15 @@ Media Organizer — 휴대용(포터블) 버전 / portable version
 
 vas\ — 이미지 분류 도구 / image classification toolkit
   vas\vas.exe                         명령줄 도구 (네트워크·AI 사용 없음) / command-line tool, no network, no AI
-  vas\skill\classify-images\SKILL.md  Claude Code 스킬 / the Claude Code Skill
+  vas\.claude\skills\               Claude Code 스킬 (classify-images, vas-p0) / the Claude Code Skills
   vas\taxonomy\                       분류 프로필 / classification profiles
   vas\README.md                       사용법과 P0 절차 / how to use it, and the P0 steps
+
+  P0 테스트 / P0 test:
+    Claude 앱에서 Claude Code 를 "vas" 폴더로 열고 입력하세요 / Open Claude Code on the "vas"
+    folder in the Claude app and type:   /vas-p0 "C:\path\to\your\images"
+    나머지는 Claude 가 처리하고, 검토 화면을 열어 드립니다. / Claude does the rest and opens a
+    review page for you.
 
   Media Organizer 자체는 오프라인으로 동작하며 이 도구를 호출하지 않습니다.
   Media Organizer itself stays offline and does not call this toolkit.

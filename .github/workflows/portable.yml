@@ -11,7 +11,7 @@ on:
       - "src-tauri/**"
       - "crates/**"
       - "taxonomy/**"
-      - ".claude/skills/classify-images/**"
+      - ".claude/skills/**"
       - "scripts/**"
       - "docs/VAS_TOOLKIT.md"
       - "THIRD_PARTY_NOTICES.md"
@@ -77,7 +77,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $out = "dist-portable/MediaOrganizer-portable"
-          New-Item -ItemType Directory -Force "$out/ai", "$out/vas/skill/classify-images", "$out/vas/taxonomy" | Out-Null
+          New-Item -ItemType Directory -Force "$out/ai", "$out/vas/.claude/skills/classify-images", "$out/vas/.claude/skills/vas-p0", "$out/vas/taxonomy" | Out-Null
 
           Copy-Item target/release/media-organizer.exe "$out/Media Organizer.exe"
           $triple = (rustc -vV | Select-String "host:").ToString().Split(" ")[1].Trim()
@@ -87,7 +87,9 @@ jobs:
           Get-ChildItem src-tauri/resources/ai -File | Where-Object Name -ne "README.txt" | Copy-Item -Destination "$out/ai/"
 
           Copy-Item target/release/vas.exe "$out/vas/"
-          Copy-Item .claude/skills/classify-images/SKILL.md "$out/vas/skill/classify-images/"
+          # Starting Claude Code in vas\ loads these skills without installing anything.
+          Copy-Item .claude/skills/classify-images/SKILL.md "$out/vas/.claude/skills/classify-images/"
+          Copy-Item .claude/skills/vas-p0/SKILL.md "$out/vas/.claude/skills/vas-p0/"
           Copy-Item taxonomy/*.json "$out/vas/taxonomy/"
           Copy-Item docs/VAS_TOOLKIT.md "$out/vas/README.md"
 
@@ -102,7 +104,7 @@ jobs:
           $out = "dist-portable/MediaOrganizer-portable"
           $need = "Media Organizer.exe", "ffmpeg.exe", "ffprobe.exe", "ai/onnxruntime.dll", "ai/DirectML.dll",
                   "ai/face_detection_yunet_2023mar.onnx", "ai/face_recognition_sface_2021dec.onnx",
-                  "vas/vas.exe", "vas/skill/classify-images/SKILL.md", "vas/taxonomy/character.v1.json",
+                  "vas/vas.exe", "vas/.claude/skills/classify-images/SKILL.md", "vas/.claude/skills/vas-p0/SKILL.md", "vas/taxonomy/character.v1.json",
                   "README.txt", "THIRD_PARTY_NOTICES.md", "FFMPEG-LICENSE.txt", "VERSION.txt"
           Get-Content (Join-Path $out "VERSION.txt")
           foreach ($f in $need) { if (-not (Test-Path (Join-Path $out $f))) { throw "missing: $f" } }
