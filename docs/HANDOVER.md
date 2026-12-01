@@ -136,7 +136,7 @@ Claude Code can view JPEG, PNG, GIF and WebP. HEIC, TIFF, BMP and AVIF are regis
 ## 6. What has and hasn't been tested
 
 **Tested:**
-- 31 automated tests of the toolkit, on Linux and on Windows CI. They cover every rejection rule,
+- 30 automated tests of the toolkit, on Linux and on Windows CI. They cover every rejection rule,
   locked values surviving re-analysis, moves, copies, edits in place, missing and restored files,
   Unicode and curly-apostrophe paths, and review import idempotency. The review server's
   protections are covered too: key, host check, no path escape.
