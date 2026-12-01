@@ -33,6 +33,9 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
+    # Write access only to attach the zip to the draft release below.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -123,3 +126,45 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+      - name: Make MediaOrganizer-portable.zip
+        id: zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Windows' own tar writes a standard zip and keeps dot-folders (vas\.claude\skills).
+          $tar = Join-Path $env:SystemRoot "System32\tar.exe"
+          & $tar -a -c -f MediaOrganizer-portable.zip -C dist-portable MediaOrganizer-portable
+          if ($LASTEXITCODE -ne 0) { throw "zip failed" }
+          $list = & $tar -t -f MediaOrganizer-portable.zip
+          foreach ($f in "MediaOrganizer-portable/vas/.claude/skills/vas-p0/SKILL.md",
+                         "MediaOrganizer-portable/vas/.claude/skills/classify-images/SKILL.md",
+                         "MediaOrganizer-portable/vas/vas.exe", "MediaOrganizer-portable/Media Organizer.exe",
+                         "MediaOrganizer-portable/VERSION.txt") {
+            if (-not ($list -contains $f)) { throw "zip is missing $f" }
+          }
+          $sha = (Get-FileHash -Algorithm SHA256 MediaOrganizer-portable.zip).Hash.ToLower()
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+          "{0:N0} bytes, SHA-256 {1}" -f (Get-Item MediaOrganizer-portable.zip).Length, $sha
+
+      # A draft release: one fixed download address for every build. Drafts create no tag, are
+      # not public, and are never seen by the v* release workflow or the app's auto-updater.
+      - name: Attach the zip to the draft release "portable-latest"
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/claude/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ steps.zip.outputs.sha256 }}
+        run: |
+          $tag = "portable-latest"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $notes = "Test build, not for release.`n`nMedia Organizer $version`nCommit: $env:GITHUB_SHA`nSHA-256: $env:SHA256`nBuilt: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --draft --target $env:GITHUB_SHA --title "Media Organizer portable (test build)" --notes $notes
+            if ($LASTEXITCODE -ne 0) { throw "could not create the draft release" }
+          }
+          gh release upload $tag MediaOrganizer-portable.zip --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "upload failed" }
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft --target $env:GITHUB_SHA --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "could not update the release notes" }
