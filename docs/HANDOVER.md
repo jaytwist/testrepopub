@@ -155,7 +155,25 @@ Claude Code can view JPEG, PNG, GIF and WebP. HEIC, TIFF, BMP and AVIF are regis
 If a step misbehaves, work around it safely, record it in the report under "Problems", and don't
 retry the same thing more than twice.
 
-## 7. What to hand back
+## 7. The plan beyond P0
+
+The full plan is in **`docs/ROADMAP.md`**. In short:
+
+1. **G0 decision gate:** from the P0 report, each field becomes automatic, AI-with-mandatory-review,
+   or by hand; the vocabulary is revised as profile v1.1.
+2. **P1:** finish classifying and reviewing the pilot set with v1.1 (toolkit only).
+3. **R:** a regression safety net for today's app (UI tests, and tests that cleanup never touches `.vas`).
+4. **S1–S2:** the app's catalogue learns assets and metadata, and imports and syncs `.vas` inventories.
+5. **V1 → M1 "Captions in the app":** the viewer shows captions and fields; filter by one field.
+6. **C1–C4 → M2 "Find and compare":** facets with live counts, group and multi-sort by fields, table
+   view, saved views, editing and batch review in the app, non-destructive compare, collections.
+7. **D → M3:** Korean/English search, JSON/CSV export, backup.
+8. **E:** measured and tuned at 500 000 files.
+9. **F → M4 "VAS 1.0 in the app":** a landscape folder proves a second profile; pilot sign-off; installer release if approved.
+
+Each milestone ships as a portable zip.
+
+## 8. What to hand back
 
 Give the owner the report path, `<copy>\.vas\p0\P0-report.html`. The owner sends the cloud
 session the report's summary and the per-field table (`vas status`); these contain no images.
@@ -164,10 +182,11 @@ Use them to:
 2. revise vocabularies from the corrections, as new profile versions (never removing IDs);
 3. then plan the app side (brief phases R, S, C: regression baseline, catalogue + sync, discovery UI).
 
-## 8. Where the source and documents are
+## 9. Where the source and documents are
 
 - Repository: `github.com/jaytwist/testrepopub`, branch `claude/vigilant-carson-8e00oo`.
   The local session doesn't need it for P0.
+- `docs/ROADMAP.md`: the plan beyond P0: phases, gates, decisions, risks.
 - `docs/VISUAL_ASSET_STUDIO.md`: the development brief (v0.3): product direction, identity
   and lifecycle rules, sync rules between `.vas` and the app catalogue, phases.
 - `docs/VAS_TOOLKIT.md`: the toolkit guide (also `vas\README.md` in the zip).
@@ -176,7 +195,7 @@ Use them to:
 - Builds: the `portable` workflow attaches each zip to the **draft** release `portable-latest`.
   It stays a draft, with no tag, and the app's auto-updater never sees it.
 
-## 9. Open questions for the owner (not needed for P0)
+## 10. Open questions for the owner (not needed for P0)
 
 1. Merge rule when copies of a photo hold different labels or favorites, once labels become
    per-asset (likely default: union).
